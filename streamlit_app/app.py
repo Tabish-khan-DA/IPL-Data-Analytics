@@ -4,114 +4,441 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import duckdb
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
+
 from src.config import DATABASE_PATH
 from src.database.connection import get_connection
 from src.ingestion.prebuilt_database import install_prebuilt_database
 from src.ingestion.refresh_database import refresh_database
 
-st.set_page_config(page_title="IPL Data Analytics", page_icon="🏏", layout="wide")
-st.title("🏏 IPL Data Analytics")
-st.caption("Ball-by-ball insights from Cricsheet, Python and DuckDB.")
+st.set_page_config(page_title="IPL Intelligence", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
 
+# Editorial sports-analytics visual system: restrained ink, warm paper, and one IPL-inspired accent.
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root { --ink:#17212b; --muted:#687582; --paper:#f4f5f2; --panel:#ffffff; --line:#e4e8e5; --accent:#e45b35; --teal:#167c80; }
+html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
+.stApp { background:var(--paper); color:var(--ink); }
+.block-container { padding-top:2.0rem; padding-bottom:3rem; max-width:1440px; }
+h1,h2,h3 { font-family:'Space Grotesk',sans-serif !important; letter-spacing:-.035em; color:var(--ink); }
+h1 { font-size:2.35rem !important; font-weight:700 !important; }
+h2 { font-size:1.35rem !important; margin-top:1.25rem !important; }
+h3 { font-size:1.02rem !important; }
+[data-testid="stSidebar"] { background:#18232d; }
+[data-testid="stSidebar"] * { color:#f3f5f3 !important; }
+[data-testid="stSidebar"] [data-baseweb="select"] * { color:#17212b !important; }
+[data-testid="stMetric"] { background:#fff; border:1px solid var(--line); border-radius:12px; padding:15px 17px; }
+[data-testid="stMetricLabel"] { color:#687582 !important; font-size:.78rem !important; }
+[data-testid="stMetricValue"] { font-family:'Space Grotesk',sans-serif; font-size:1.8rem !important; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-color:var(--line); border-radius:14px; }
+.eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.13em; font-size:.72rem; font-weight:700; margin-bottom:.35rem; }
+.deck { color:var(--muted); font-size:1rem; max-width:850px; margin-bottom:1.2rem; }
+.section-note { color:var(--muted); font-size:.84rem; margin-top:-.55rem; margin-bottom:.7rem; }
+.insight { background:#fff; border-left:4px solid var(--accent); border-radius:8px; padding:13px 16px; color:#34414b; margin:.4rem 0 1rem 0; }
+.small-label { color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; }
+hr { border-color:var(--line); }
+</style>
+""", unsafe_allow_html=True)
 
-@st.cache_data(ttl=300)
-def query(sql, args=None):
+PLOT = dict(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(family="DM Sans", color="#26333d", size=12), margin=dict(l=12,r=12,t=38,b=12),
+            hoverlabel=dict(bgcolor="#17212b", font_color="#fff"))
+ACCENT, TEAL, INK, MUTED = "#e45b35", "#167c80", "#26333d", "#89949b"
+
+@st.cache_data(ttl=300, show_spinner=False)
+def query(sql, params=None):
     con = get_connection(read_only=True)
     try:
-        return con.execute(sql, args or []).df()
+        return con.execute(sql, params or []).df()
     finally:
         con.close()
 
+def chart(fig, height=340):
+    fig.update_layout(**PLOT, height=height)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+
+def metric_row(items):
+    cols = st.columns(len(items))
+    for col, (label, value, help_text) in zip(cols, items):
+        col.metric(label, value, help=help_text)
+
+def season_filter_sql(season, alias="m"):
+    return ("", []) if season == "All seasons" else (f" AND {alias}.season = ?", [season])
+
+def fmt_int(value):
+    return f"{int(value):,}" if pd.notna(value) else "—"
+
+def fmt_num(value, digits=1):
+    return f"{value:,.{digits}f}" if pd.notna(value) else "—"
 
 if not DATABASE_PATH.exists():
-    st.info("Setting up the ready-made IPL database. No match-by-match processing is needed on your computer.")
-    with st.spinner("Downloading and verifying the prebuilt IPL database..."):
+    st.markdown("<div class='eyebrow'>IPL INTELLIGENCE · BALL-BY-BALL</div>", unsafe_allow_html=True)
+    st.title("The data is ready. The analysis is loading.")
+    with st.spinner("Downloading and validating the prebuilt IPL database..."):
         try:
             install_prebuilt_database()
-            st.success("Prebuilt database installed.")
             st.cache_data.clear()
             st.rerun()
         except Exception as exc:
             st.error(f"Could not install the prebuilt database: {exc}")
-            st.info("Please check your internet connection. If this is a new project release, the database may still be publishing.")
             st.stop()
 
+# Global controls and only three primary destinations.
 with st.sidebar:
-    st.header("Data management")
-    if st.button("↻ Refresh Cricsheet data", use_container_width=True):
-        with st.spinner("Downloading the latest archive and checking match changes..."):
+    st.markdown("## 🏏 IPL INTELLIGENCE")
+    st.caption("A ball-by-ball view of the tournament")
+    page = st.radio("EXPLORE", ["Overview", "Team Analysis", "Player Analysis"], label_visibility="collapsed")
+    st.divider()
+    seasons = query("SELECT DISTINCT season FROM matches WHERE season IS NOT NULL ORDER BY TRY_CAST(season AS INTEGER) DESC").season.astype(str).tolist()
+    season = st.selectbox("SEASON", ["All seasons"] + seasons)
+    st.divider()
+    st.markdown("**DATASET**")
+    meta = query("SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues FROM matches").iloc[0]
+    st.caption(f"{fmt_int(meta.matches)} matches · {fmt_int(meta.seasons)} seasons")
+    if st.button("↻ Refresh source data", use_container_width=True):
+        with st.spinner("Checking Cricsheet for changes..."):
             try:
                 result = refresh_database(force_download=True)
                 st.cache_data.clear()
-                st.success(
-                    f"Updated: {result['inserted_or_updated']}; "
-                    f"unchanged: {result['unchanged']}; removed: {result['removed']}."
-                )
+                st.success(f"Refresh complete · {result['inserted_or_updated']} changed, {result['unchanged']} unchanged.")
+                st.rerun()
             except Exception as exc:
                 st.error(f"Refresh failed: {exc}")
-    st.caption("The ready-made database is used on first launch. Refresh checks Cricsheet for later changes.")
 
-seasons = query(
-    "SELECT DISTINCT season FROM matches WHERE season IS NOT NULL "
-    "ORDER BY TRY_CAST(season AS INTEGER) DESC"
-).season.tolist()
-season = st.sidebar.selectbox("Season", ["All seasons"] + seasons)
-clause = "" if season == "All seasons" else " WHERE season=?"
-args = [] if season == "All seasons" else [season]
-summary = query(
-    "SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, "
-    "COUNT(DISTINCT venue) venues FROM matches" + clause,
-    args,
-).iloc[0]
-a, b, c = st.columns(3)
-a.metric("Matches", int(summary.matches))
-b.metric("Seasons", int(summary.seasons))
-c.metric("Venues", int(summary.venues))
+season_clause, season_args = season_filter_sql(season)
 
-st.subheader("Matches by season")
-frame = query(
-    "SELECT season, COUNT(*) matches FROM matches GROUP BY season "
-    "ORDER BY TRY_CAST(season AS INTEGER)"
+# Reusable, scoring-aware delivery flags. A wide is not a batter ball; wides and no-balls are not legal bowling balls.
+EXTRA_FLAGS = """
+WITH extra_flags AS (
+ SELECT match_id, innings_number, delivery_number,
+        BOOL_OR(extra_type='wides') AS is_wide,
+        BOOL_OR(extra_type='noballs') AS is_noball,
+        SUM(CASE WHEN extra_type IN ('byes','legbyes','penalty') THEN runs ELSE 0 END) AS non_bowler_runs
+ FROM delivery_extras GROUP BY 1,2,3
 )
-st.bar_chart(frame.set_index("season"))
+"""
 
-st.subheader("Team wins")
-sql = "SELECT winner, COUNT(*) wins FROM matches WHERE winner IS NOT NULL"
-if season != "All seasons":
-    sql += " AND season=?"
-sql += " GROUP BY winner ORDER BY wins DESC"
-frame = query(sql, args)
-st.bar_chart(frame.set_index("winner"))
+def page_header(kicker, title, deck):
+    st.markdown(f"<div class='eyebrow'>{kicker}</div>", unsafe_allow_html=True)
+    st.title(title)
+    st.markdown(f"<div class='deck'>{deck}</div>", unsafe_allow_html=True)
 
-st.subheader("Top run scorers")
-sql = """SELECT d.batter, SUM(d.batter_runs) runs,
-COUNT(*) FILTER(WHERE d.extras_runs=0) balls,
-COUNT(*) FILTER(WHERE d.is_four) fours,
-COUNT(*) FILTER(WHERE d.is_six) sixes,
-ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE d.extras_runs=0),0),2) strike_rate
-FROM deliveries d JOIN matches m USING(match_id)"""
-if season != "All seasons":
-    sql += " WHERE m.season=?"
-sql += " GROUP BY d.batter ORDER BY runs DESC LIMIT 15"
-st.dataframe(query(sql, args), use_container_width=True, hide_index=True)
+if page == "Overview":
+    page_header("TOURNAMENT VIEW", "IPL, in perspective.", "A tournament-wide read of scoring, results and the teams shaping each season.")
+    summary = query(f"""
+      SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues,
+             COUNT(DISTINCT winner) winning_teams
+      FROM matches m WHERE 1=1 {season_clause}
+    """, season_args).iloc[0]
+    runs = query(f"SELECT COALESCE(SUM(d.total_runs),0) runs FROM deliveries d JOIN matches m USING(match_id) WHERE 1=1 {season_clause}", season_args).iloc[0,0]
+    wickets = query(f"SELECT COUNT(*) wickets FROM wickets w JOIN matches m USING(match_id) WHERE 1=1 {season_clause}", season_args).iloc[0,0]
+    metric_row([("MATCHES",fmt_int(summary.matches),"Matches in the selected scope"),
+                ("TOTAL RUNS",fmt_int(runs),"All recorded delivery runs"),
+                ("WICKETS",fmt_int(wickets),"Recorded dismissals"),
+                ("VENUES",fmt_int(summary.venues),"Distinct grounds represented")])
+    st.markdown("")
+    left, right = st.columns([1.55,1])
+    with left:
+        st.subheader("How the scoring environment has changed")
+        trend = query(f"""
+          SELECT m.season, COUNT(DISTINCT m.match_id) matches,
+                 SUM(d.total_runs) runs,
+                 ROUND(SUM(d.total_runs)*1.0/NULLIF(COUNT(DISTINCT m.match_id),0),1) runs_per_match
+          FROM matches m JOIN deliveries d USING(match_id)
+          WHERE m.season IS NOT NULL {season_clause}
+          GROUP BY m.season ORDER BY TRY_CAST(m.season AS INTEGER)
+        """, season_args)
+        if not trend.empty:
+            fig=px.line(trend,x="season",y="runs_per_match",markers=True,
+                        labels={"season":"Season","runs_per_match":"Runs per match"})
+            fig.update_traces(line=dict(color=ACCENT,width=3),marker=dict(size=8))
+            chart(fig,330)
+        else: st.info("No season trend is available for this selection.")
+    with right:
+        st.subheader("Where the runs come from")
+        split = query(f"""
+          SELECT CASE WHEN d.is_six THEN 'Sixes' WHEN d.is_four THEN 'Fours' ELSE 'Other runs' END run_type,
+                 SUM(CASE WHEN d.is_four OR d.is_six THEN d.batter_runs ELSE d.total_runs END) runs
+          FROM deliveries d JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
+          GROUP BY 1 ORDER BY runs DESC
+        """, season_args)
+        if not split.empty:
+            fig=px.pie(split,names="run_type",values="runs",hole=.68,color="run_type",
+                       color_discrete_map={"Sixes":ACCENT,"Fours":TEAL,"Other runs":"#cbd2d0"})
+            fig.update_traces(textinfo="percent",sort=False)
+            chart(fig,330)
+    st.subheader("The franchises setting the pace")
+    standings = query(f"""
+      WITH teams AS (SELECT DISTINCT mp.match_id, mp.team FROM match_players mp),
+      results AS (
+       SELECT t.team, COUNT(*) matches,
+              COUNT(*) FILTER(WHERE m.winner=t.team) wins,
+              COUNT(*) FILTER(WHERE m.winner IS NOT NULL AND m.winner<>t.team) losses
+       FROM teams t JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
+       GROUP BY t.team
+      )
+      SELECT team, matches, wins, losses, ROUND(100.0*wins/NULLIF(matches,0),1) win_pct
+      FROM results ORDER BY wins DESC, win_pct DESC
+    """, season_args)
+    if not standings.empty:
+        fig=px.bar(standings.sort_values("win_pct"),x="win_pct",y="team",orientation="h",
+                   color="win_pct",color_continuous_scale=["#dce7e3",TEAL],
+                   labels={"win_pct":"Win rate (%)","team":""},hover_data=["matches","wins","losses"])
+        fig.update_coloraxes(showscale=False)
+        chart(fig, max(320, len(standings)*27))
+        st.caption("Win rate is wins divided by matches represented in the selected Cricsheet dataset; abandoned/no-result matches remain in the denominator.")
+    col1,col2=st.columns(2)
+    with col1:
+        st.subheader("Batting leaders")
+        leaders=query(f"""
+          SELECT d.batter player, SUM(d.batter_runs) runs, COUNT(*) FILTER(WHERE COALESCE(x.is_wide,FALSE)=FALSE) balls,
+                 ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE COALESCE(x.is_wide,FALSE)=FALSE),0),1) strike_rate
+          FROM deliveries d JOIN matches m USING(match_id)
+          LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+          WHERE 1=1 {season_clause} GROUP BY d.batter ORDER BY runs DESC LIMIT 8
+        """,season_args)
+        if not leaders.empty:
+            fig=px.bar(leaders.sort_values("runs"),x="runs",y="player",orientation="h",
+                       labels={"runs":"Runs","player":""},color_discrete_sequence=[ACCENT],hover_data=["strike_rate"])
+            chart(fig,300)
+    with col2:
+        st.subheader("Most frequent dismissals")
+        dismissals=query(f"SELECT w.dismissal_kind dismissal, COUNT(*) wickets FROM wickets w JOIN matches m USING(match_id) WHERE 1=1 {season_clause} GROUP BY 1 ORDER BY wickets DESC LIMIT 8",season_args)
+        if not dismissals.empty:
+            fig=px.bar(dismissals.sort_values("wickets"),x="wickets",y="dismissal",orientation="h",
+                       labels={"wickets":"Dismissals","dismissal":""},color_discrete_sequence=[TEAL])
+            chart(fig,300)
+    st.markdown("<div class='insight'><b>How to read this page:</b> start with the scoring trend, then compare franchise win rates and the batting leaders. Use Team Analysis to investigate the reasons behind a team's results, and Player Analysis to inspect individual match-ups.</div>",unsafe_allow_html=True)
 
-st.subheader("Dismissal types")
-sql = """SELECT w.dismissal_kind, COUNT(*) wickets FROM wickets w
-JOIN matches m USING(match_id)"""
-if season != "All seasons":
-    sql += " WHERE m.season=?"
-sql += " GROUP BY w.dismissal_kind ORDER BY wickets DESC"
-frame = query(sql, args)
-st.bar_chart(frame.set_index("dismissal_kind"))
+elif page == "Team Analysis":
+    page_header("FRANCHISE DEEP DIVE", "One team. Every angle.", "Track a franchise across seasons, understand how it scores and takes wickets, and inspect the opponents and conditions behind its results.")
+    teams=query("SELECT DISTINCT team FROM match_players WHERE team IS NOT NULL ORDER BY team").team.astype(str).tolist()
+    if not teams:
+        st.warning("No team records are available in match_players.")
+        st.stop()
+    team=st.selectbox("SELECT FRANCHISE",teams)
+    team_args=[team]+season_args
+    profile=query(f"""
+      WITH team_matches AS (
+       SELECT DISTINCT mp.match_id, mp.team FROM match_players mp WHERE mp.team=?
+      ), scores AS (
+       SELECT i.match_id, SUM(d.total_runs) runs FROM innings i JOIN deliveries d USING(match_id,innings_number)
+       WHERE i.batting_team=? GROUP BY i.match_id
+      )
+      SELECT COUNT(*) matches, COUNT(*) FILTER(WHERE m.winner=?) wins,
+             COUNT(*) FILTER(WHERE m.winner IS NOT NULL AND m.winner<>?) losses,
+             ROUND(AVG(s.runs),1) avg_runs
+      FROM team_matches tm JOIN matches m USING(match_id)
+      LEFT JOIN scores s USING(match_id) WHERE 1=1 {season_clause}
+    """,[team,team,team,team]+season_args).iloc[0]
+    metric_row([("MATCHES",fmt_int(profile.matches),"Matches represented in the source"),
+                ("WINS",fmt_int(profile.wins),"Matches won"),
+                ("LOSSES",fmt_int(profile.losses),"Decided matches lost"),
+                ("AVG TEAM SCORE",fmt_num(profile.avg_runs),"Average runs in matches where this team batted")])
+    st.markdown("")
+    left,right=st.columns([1.4,1])
+    with left:
+        st.subheader("Season-by-season performance")
+        trend=query(f"""
+          WITH tm AS (SELECT DISTINCT match_id,team FROM match_players WHERE team=?)
+          SELECT m.season, COUNT(*) matches, COUNT(*) FILTER(WHERE m.winner=?) wins,
+                 ROUND(100.0*COUNT(*) FILTER(WHERE m.winner=?)/NULLIF(COUNT(*),0),1) win_pct
+          FROM tm JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
+          GROUP BY m.season ORDER BY TRY_CAST(m.season AS INTEGER)
+        """,[team,team,team]+season_args)
+        if not trend.empty:
+            fig=go.Figure()
+            fig.add_trace(go.Bar(x=trend.season,y=trend.matches,name="Matches",marker_color="#dce3e0",yaxis="y"))
+            fig.add_trace(go.Scatter(x=trend.season,y=trend.win_pct,name="Win rate",mode="lines+markers",
+                                     line=dict(color=ACCENT,width=3),marker=dict(size=8),yaxis="y2"))
+            fig.update_layout(yaxis=dict(title="Matches"),yaxis2=dict(title="Win rate (%)",overlaying="y",side="right",range=[0,100]),legend=dict(orientation="h",y=1.12))
+            chart(fig,340)
+    with right:
+        st.subheader("How results were decided")
+        outcomes=query(f"""
+          SELECT CASE WHEN m.winner=? THEN 'Won' WHEN m.winner IS NULL THEN 'No result' ELSE 'Lost' END result,
+                 COUNT(*) matches
+          FROM (SELECT DISTINCT match_id FROM match_players WHERE team=?) t
+          JOIN matches m USING(match_id) WHERE 1=1 {season_clause} GROUP BY 1
+        """,[team,team]+season_args)
+        if not outcomes.empty:
+            fig=px.pie(outcomes,names="result",values="matches",hole=.65,
+                       color="result",color_discrete_map={"Won":TEAL,"Lost":ACCENT,"No result":"#cbd2d0"})
+            chart(fig,340)
+    st.subheader("Scoring profile")
+    a,b=st.columns(2)
+    with a:
+        st.markdown("**Runs by innings phase**")
+        phase=query(f"""
+          SELECT CASE WHEN d.over_number<6 THEN 'Powerplay' WHEN d.over_number<15 THEN 'Middle overs' ELSE 'Death overs' END phase,
+                 SUM(d.total_runs) runs, COUNT(*) deliveries
+          FROM deliveries d JOIN innings i USING(match_id,innings_number) JOIN matches m USING(match_id)
+          WHERE i.batting_team=? {season_clause} GROUP BY 1
+        """,[team]+season_args)
+        if not phase.empty:
+            order=["Powerplay","Middle overs","Death overs"]; phase["phase"]=pd.Categorical(phase.phase,order,ordered=True); phase=phase.sort_values("phase")
+            fig=px.bar(phase,x="phase",y="runs",color="phase",color_discrete_map={"Powerplay":TEAL,"Middle overs":"#9aa9a4","Death overs":ACCENT},labels={"phase":"","runs":"Runs"})
+            fig.update_layout(showlegend=False); chart(fig,300)
+    with b:
+        st.markdown("**Where the team has played**")
+        venues=query(f"""
+          SELECT m.venue, COUNT(DISTINCT m.match_id) matches,
+                 COUNT(DISTINCT m.match_id) FILTER(WHERE m.winner=?) wins
+          FROM (SELECT DISTINCT match_id FROM match_players WHERE team=?) t
+          JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
+          GROUP BY m.venue ORDER BY matches DESC LIMIT 10
+        """,[team,team]+season_args)
+        if not venues.empty:
+            fig=px.bar(venues.sort_values("matches"),x="matches",y="venue",orientation="h",
+                       color="wins",color_continuous_scale=["#dce7e3",TEAL],labels={"matches":"Matches","venue":"","wins":"Wins"})
+            chart(fig,300)
+    st.subheader("Opponent record")
+    opponents=query(f"""
+      WITH own AS (SELECT DISTINCT match_id FROM match_players WHERE team=?),
+      opposition AS (SELECT DISTINCT mp.match_id,mp.team opponent FROM match_players mp JOIN own USING(match_id) WHERE mp.team<>?)
+      SELECT o.opponent, COUNT(*) matches, COUNT(*) FILTER(WHERE m.winner=?) wins,
+             ROUND(100.0*COUNT(*) FILTER(WHERE m.winner=?)/NULLIF(COUNT(*),0),1) win_pct
+      FROM opposition o JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
+      GROUP BY o.opponent ORDER BY matches DESC
+    """,[team,team,team,team]+season_args)
+    if not opponents.empty:
+        fig=px.bar(opponents.sort_values("win_pct"),x="win_pct",y="opponent",orientation="h",
+                   color="win_pct",color_continuous_scale=["#f3d9d0",ACCENT],
+                   labels={"win_pct":"Win rate (%)","opponent":""},hover_data=["matches","wins"])
+        fig.update_coloraxes(showscale=False); chart(fig,max(300,len(opponents)*28))
+        st.dataframe(opponents.rename(columns={"opponent":"Opponent","matches":"Matches","wins":"Wins","win_pct":"Win rate %"}),use_container_width=True,hide_index=True)
+    st.subheader("Players contributing most runs")
+    contributors=query(f"""
+      SELECT d.batter player, SUM(d.batter_runs) runs, COUNT(*) FILTER(WHERE COALESCE(x.is_wide,FALSE)=FALSE) balls,
+             ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE COALESCE(x.is_wide,FALSE)=FALSE),0),1) strike_rate
+      FROM deliveries d JOIN innings i USING(match_id,innings_number) JOIN matches m USING(match_id)
+      LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+      WHERE i.batting_team=? {season_clause} GROUP BY d.batter ORDER BY runs DESC LIMIT 12
+    """,[team]+season_args)
+    if not contributors.empty:
+        fig=px.bar(contributors.sort_values("runs"),x="runs",y="player",orientation="h",color="strike_rate",
+                   color_continuous_scale=["#dce7e3",TEAL],labels={"runs":"Runs","player":"","strike_rate":"Strike rate"})
+        chart(fig,380)
 
-st.subheader("Recent matches")
-st.dataframe(
-    query(
-        "SELECT match_date, season, city, venue, toss_winner, winner FROM matches"
-        + clause + " ORDER BY match_date DESC LIMIT 25",
-        args,
-    ),
-    use_container_width=True,
-    hide_index=True,
-)
+elif page == "Player Analysis":
+    page_header("PLAYER DEEP DIVE", "The player behind the numbers.", "Explore career output, season progression, scoring patterns and performance against a chosen franchise or another player.")
+    players=query("SELECT DISTINCT player FROM match_players WHERE player IS NOT NULL UNION SELECT DISTINCT batter FROM deliveries WHERE batter IS NOT NULL UNION SELECT DISTINCT bowler FROM deliveries WHERE bowler IS NOT NULL ORDER BY 1").iloc[:,0].astype(str).tolist()
+    if not players:
+        st.warning("No player records are available in the current database.")
+        st.stop()
+    p1,p2=st.columns([1,1])
+    with p1: player=st.selectbox("PLAYER",players)
+    with p2:
+        franchises=query("SELECT DISTINCT team FROM match_players WHERE team IS NOT NULL ORDER BY team").team.astype(str).tolist()
+        franchise=st.selectbox("OPPOSITION FRANCHISE",["All opponents"]+franchises)
+    player_args=[player]+season_args
+    batting=query(f"""
+      {EXTRA_FLAGS}
+      SELECT SUM(d.batter_runs) runs,
+             COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)) balls_faced,
+             COUNT(*) FILTER(WHERE d.is_four) fours, COUNT(*) FILTER(WHERE d.is_six) sixes,
+             COUNT(DISTINCT d.match_id) matches,
+             ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)),0),2) strike_rate
+      FROM deliveries d JOIN matches m USING(match_id)
+      LEFT JOIN extra_flags x USING(match_id,innings_number,delivery_number)
+      WHERE d.batter=? {season_clause}
+    """,player_args).iloc[0]
+    bowling=query(f"""
+      {EXTRA_FLAGS}
+      SELECT COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE) AND NOT COALESCE(x.is_noball,FALSE)) legal_balls,
+             SUM(d.total_runs-COALESCE(x.non_bowler_runs,0)) conceded,
+             COUNT(*) FILTER(WHERE w.dismissal_kind IN ('bowled','caught','caught and bowled','lbw','stumped','hit wicket','hit the ball twice','handled the ball',' obstructing the field')) credited_wickets
+      FROM deliveries d JOIN matches m USING(match_id)
+      LEFT JOIN extra_flags x USING(match_id,innings_number,delivery_number)
+      LEFT JOIN wickets w USING(match_id,innings_number,delivery_number)
+      WHERE d.bowler=? {season_clause}
+    """,[player]+season_args).iloc[0]
+    metric_row([("RUNS",fmt_int(batting.runs),"Batter runs credited to the player"),
+                ("STRIKE RATE",fmt_num(batting.strike_rate,2),"Batter runs per ball faced × 100; wides excluded"),
+                ("FOURS / SIXES",f"{fmt_int(batting.fours)} / {fmt_int(batting.sixes)}","Recorded boundary deliveries"),
+                ("WICKETS",fmt_int(bowling.credited_wickets),"Dismissal types credited to the bowler")])
+    st.markdown("")
+    left,right=st.columns([1.3,1])
+    with left:
+        st.subheader("Career output by season")
+        trend=query(f"""
+          SELECT m.season, SUM(d.batter_runs) runs,
+                 COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)) balls,
+                 ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)),0),1) strike_rate
+          FROM deliveries d JOIN matches m USING(match_id)
+          LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+          WHERE d.batter=? {season_clause} GROUP BY m.season ORDER BY TRY_CAST(m.season AS INTEGER)
+        """,[player]+season_args)
+        if not trend.empty:
+            fig=go.Figure()
+            fig.add_trace(go.Bar(x=trend.season,y=trend.runs,name="Runs",marker_color="#dce3e0"))
+            fig.add_trace(go.Scatter(x=trend.season,y=trend.strike_rate,name="Strike rate",mode="lines+markers",
+                                     line=dict(color=ACCENT,width=3),yaxis="y2"))
+            fig.update_layout(yaxis=dict(title="Runs"),yaxis2=dict(title="Strike rate",overlaying="y",side="right"),legend=dict(orientation="h",y=1.12))
+            chart(fig,340)
+    with right:
+        st.subheader("Batting style")
+        if pd.notna(batting.runs) and (batting.fours or batting.sixes):
+            boundary_data=pd.DataFrame({"Scoring type":["Fours","Sixes","Other batter runs"],"Runs":[int(batting.fours)*4,int(batting.sixes)*6,max(0,int(batting.runs)-int(batting.fours)*4-int(batting.sixes)*6)]})
+            fig=px.pie(boundary_data,names="Scoring type",values="Runs",hole=.65,
+                       color="Scoring type",color_discrete_map={"Fours":TEAL,"Sixes":ACCENT,"Other batter runs":"#cbd2d0"})
+            chart(fig,340)
+        else: st.info("Not enough batting data to show a scoring split.")
+    st.subheader("Player vs franchise")
+    if franchise == player:
+        st.info("Choose a franchise, not the player's name.")
+    else:
+        opposition_filter="" if franchise=="All opponents" else " AND EXISTS (SELECT 1 FROM match_players opp WHERE opp.match_id=d.match_id AND opp.team=?) AND EXISTS (SELECT 1 FROM match_players own WHERE own.match_id=d.match_id AND own.player=? AND own.team<>?)"
+        params=[player]+season_args
+        if franchise!="All opponents": params += [franchise,player,franchise]
+        vs=query(f"""
+          SELECT SUM(d.batter_runs) runs, COUNT(DISTINCT d.match_id) matches,
+                 COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)) balls,
+                 ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)),0),2) strike_rate,
+                 COUNT(*) FILTER(WHERE d.is_four) fours, COUNT(*) FILTER(WHERE d.is_six) sixes
+          FROM deliveries d JOIN matches m USING(match_id)
+          LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+          WHERE d.batter=? {season_clause} {opposition_filter}
+        """,params).iloc[0]
+        label="across all opponents" if franchise=="All opponents" else f"against {franchise}"
+        st.markdown(f"<div class='insight'><b>{player}</b> {label}: <b>{fmt_int(vs.runs)} runs</b> from {fmt_int(vs.balls)} balls in {fmt_int(vs.matches)} matches, at a strike rate of <b>{fmt_num(vs.strike_rate,2)}</b>. Boundary count: {fmt_int(vs.fours)} fours and {fmt_int(vs.sixes)} sixes.</div>",unsafe_allow_html=True)
+        byseason=query(f"""
+          SELECT m.season, SUM(d.batter_runs) runs,
+                 COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)) balls,
+                 ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)),0),1) strike_rate
+          FROM deliveries d JOIN matches m USING(match_id)
+          LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+          WHERE d.batter=? {season_clause} {opposition_filter}
+          GROUP BY m.season ORDER BY TRY_CAST(m.season AS INTEGER)
+        """,params)
+        if not byseason.empty:
+            fig=px.bar(byseason,x="season",y="runs",color="strike_rate",color_continuous_scale=["#dce7e3",ACCENT],
+                       labels={"season":"Season","runs":"Runs","strike_rate":"Strike rate"})
+            chart(fig,300)
+    st.subheader("Player comparison")
+    other=st.selectbox("COMPARE WITH",["Select another player"]+[p for p in players if p!=player])
+    if other!="Select another player":
+        comparison=query(f"""
+          SELECT d.batter player, SUM(d.batter_runs) runs,
+                 COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)) balls,
+                 ROUND(100.0*SUM(d.batter_runs)/NULLIF(COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE)),0),1) strike_rate,
+                 COUNT(*) FILTER(WHERE d.is_four) fours, COUNT(*) FILTER(WHERE d.is_six) sixes
+          FROM deliveries d JOIN matches m USING(match_id)
+          LEFT JOIN (SELECT match_id,innings_number,delivery_number,BOOL_OR(extra_type='wides') is_wide FROM delivery_extras GROUP BY 1,2,3) x USING(match_id,innings_number,delivery_number)
+          WHERE d.batter IN (?,?) {season_clause} GROUP BY d.batter
+        """,[player,other]+season_args)
+        if not comparison.empty:
+            fig=px.scatter(comparison,x="runs",y="strike_rate",size="balls",color="player",text="player",
+                           color_discrete_sequence=[ACCENT,TEAL],labels={"runs":"Career runs","strike_rate":"Strike rate","balls":"Balls faced"})
+            fig.update_traces(textposition="top center",marker=dict(opacity=.85,line=dict(width=1,color="#fff")))
+            chart(fig,350)
+            st.dataframe(comparison.rename(columns={"player":"Player","runs":"Runs","balls":"Balls faced","strike_rate":"Strike rate","fours":"Fours","sixes":"Sixes"}),use_container_width=True,hide_index=True)
+    st.caption("Metric note: batting balls faced exclude wides. Bowling legal-ball and credited-wicket summaries are provisional pending full validation of every Cricsheet extras and dismissal edge case. Use the underlying scorecard as the authority for edge-case disputes.")
+
+st.divider()
+st.caption("IPL Intelligence · Built on Cricsheet ball-by-ball data · Metrics are scoped to the selected source coverage.")

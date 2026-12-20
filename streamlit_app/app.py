@@ -174,24 +174,51 @@ if page == "Overview":
             chart(fig,330)
     st.subheader("The franchises setting the pace")
     standings = query(f"""
-      WITH teams AS (SELECT DISTINCT mp.match_id, mp.team FROM match_players mp),
+      WITH team_aliases AS (
+       SELECT DISTINCT mp.match_id,
+         CASE
+           WHEN LOWER(TRIM(mp.team)) IN ('royal challengers bangalore','royal challengers bengaluru') THEN 'Royal Challengers Bengaluru'
+           WHEN LOWER(TRIM(mp.team)) IN ('rising pune supergiant','rising pune supergiants') THEN 'Rising Pune Supergiant'
+           WHEN LOWER(TRIM(mp.team)) IN ('delhi daredevils','delhi capitals') THEN 'Delhi Capitals'
+           WHEN LOWER(TRIM(mp.team)) IN ('kings xi punjab','punjab kings') THEN 'Punjab Kings'
+           ELSE TRIM(mp.team)
+         END AS franchise
+       FROM match_players mp
+      ),
+      winner_aliases AS (
+       SELECT m.match_id,
+         CASE
+           WHEN LOWER(TRIM(m.winner)) IN ('royal challengers bangalore','royal challengers bengaluru') THEN 'Royal Challengers Bengaluru'
+           WHEN LOWER(TRIM(m.winner)) IN ('rising pune supergiant','rising pune supergiants') THEN 'Rising Pune Supergiant'
+           WHEN LOWER(TRIM(m.winner)) IN ('delhi daredevils','delhi capitals') THEN 'Delhi Capitals'
+           WHEN LOWER(TRIM(m.winner)) IN ('kings xi punjab','punjab kings') THEN 'Punjab Kings'
+           ELSE TRIM(m.winner)
+         END AS winning_franchise
+       FROM matches m
+      ),
       results AS (
-       SELECT t.team, COUNT(*) matches,
-              COUNT(*) FILTER(WHERE m.winner=t.team) wins,
-              COUNT(*) FILTER(WHERE m.winner IS NOT NULL AND m.winner<>t.team) losses
-       FROM teams t JOIN matches m USING(match_id) WHERE 1=1 {season_clause}
-       GROUP BY t.team
+       SELECT t.franchise, COUNT(*) matches,
+              COUNT(*) FILTER(WHERE w.winning_franchise=t.franchise) wins,
+              COUNT(*) FILTER(WHERE w.winning_franchise IS NOT NULL AND w.winning_franchise<>t.franchise) losses,
+              COUNT(*) FILTER(WHERE w.winning_franchise IS NULL) no_result
+       FROM team_aliases t
+       JOIN matches m USING(match_id)
+       LEFT JOIN winner_aliases w USING(match_id)
+       WHERE 1=1 {season_clause}
+       GROUP BY t.franchise
       )
-      SELECT team, matches, wins, losses, ROUND(100.0*wins/NULLIF(matches,0),1) win_pct
-      FROM results ORDER BY wins DESC, win_pct DESC
+      SELECT franchise, matches, wins, losses, no_result,
+             ROUND(100.0*wins/NULLIF(matches,0),1) win_pct
+      FROM results ORDER BY win_pct DESC, wins DESC
     """, season_args)
     if not standings.empty:
-        fig=px.bar(standings.sort_values("win_pct"),x="win_pct",y="team",orientation="h",
+        fig=px.bar(standings.sort_values(["win_pct","wins"]),x="win_pct",y="franchise",orientation="h",
                    color="win_pct",color_continuous_scale=["#dce7e3",TEAL],
-                   labels={"win_pct":"Win rate (%)","team":""},hover_data=["matches","wins","losses"])
+                   labels={"win_pct":"Win rate (%)","franchise":""},
+                   hover_data=["matches","wins","losses","no_result"])
         fig.update_coloraxes(showscale=False)
         chart(fig, max(320, len(standings)*27))
-        st.caption("Win rate is wins divided by matches represented in the selected Cricsheet dataset; abandoned/no-result matches remain in the denominator.")
+        st.caption("Historical team-name variants are consolidated for Royal Challengers Bengaluru, Delhi Capitals, Punjab Kings and Rising Pune Supergiant. Win rate = wins ÷ matches played; no-results remain in the denominator and are shown in the hover details.")
     col1,col2=st.columns(2)
     with col1:
         st.subheader("Batting leaders")

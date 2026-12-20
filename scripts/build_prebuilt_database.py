@@ -1,11 +1,14 @@
 """Build the DuckDB file that is distributed through GitHub Releases."""
 from pathlib import Path
+import sys
 import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from src.config import DATABASE_PATH
 from src.ingestion.refresh_database import refresh_database
 
-ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = ROOT / "dist"
 OUTPUT_ARCHIVE = OUTPUT_DIR / "ipl.duckdb.zip"
 

@@ -1,0 +1,51 @@
+name: Publish prebuilt IPL database
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "scripts/build_prebuilt_database.py"
+      - "requirements.txt"
+      - ".github/workflows/publish-database.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-prebuilt-ipl-database
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install project dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Build and validate DuckDB
+        run: python scripts/build_prebuilt_database.py
+
+      - name: Publish database release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: prebuilt-db
+          name: Prebuilt IPL DuckDB database
+          body: |
+            Automatically generated from the current main branch using the Cricsheet IPL JSON archive.
+            The source dataset is attributed to Cricsheet under ODC-By. See the repository README.
+          files: dist/ipl.duckdb.zip
+          overwrite_files: true
+          make_latest: false

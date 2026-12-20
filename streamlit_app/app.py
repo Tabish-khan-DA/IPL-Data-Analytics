@@ -349,13 +349,18 @@ elif page == "Player Analysis":
       WHERE d.batter=? {season_clause}
     """,player_args).iloc[0]
     bowling=query(f"""
-      {EXTRA_FLAGS}
+      {EXTRA_FLAGS},
+      wicket_flags AS (
+        SELECT match_id, innings_number, delivery_number,
+               BOOL_OR(dismissal_kind IN ('bowled','caught','caught and bowled','lbw','stumped','hit wicket')) AS credited
+        FROM wickets GROUP BY 1,2,3
+      )
       SELECT COUNT(*) FILTER(WHERE NOT COALESCE(x.is_wide,FALSE) AND NOT COALESCE(x.is_noball,FALSE)) legal_balls,
              SUM(d.total_runs-COALESCE(x.non_bowler_runs,0)) conceded,
-             COUNT(*) FILTER(WHERE w.dismissal_kind IN ('bowled','caught','caught and bowled','lbw','stumped','hit wicket','hit the ball twice','handled the ball',' obstructing the field')) credited_wickets
+             COUNT(*) FILTER(WHERE COALESCE(w.credited,FALSE)) credited_wickets
       FROM deliveries d JOIN matches m USING(match_id)
       LEFT JOIN extra_flags x USING(match_id,innings_number,delivery_number)
-      LEFT JOIN wickets w USING(match_id,innings_number,delivery_number)
+      LEFT JOIN wicket_flags w USING(match_id,innings_number,delivery_number)
       WHERE d.bowler=? {season_clause}
     """,[player]+season_args).iloc[0]
     metric_row([("RUNS",fmt_int(batting.runs),"Batter runs credited to the player"),

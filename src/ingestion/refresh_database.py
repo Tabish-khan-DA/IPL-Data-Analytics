@@ -1,4 +1,4 @@
-"""Incrementally ingest original Cricsheet records into the raw DuckDB database."""
+"""Download Cricsheet IPL JSON and preserve every complete source JSON document."""
 from datetime import date
 
 from src.paths import RAW_DIR
@@ -25,6 +25,13 @@ def ingest_match(con, match_id, item):
 
     con.execute("BEGIN TRANSACTION")
     try:
+        # The complete original JSON document is the authoritative raw record.
+        con.execute("DELETE FROM raw_matches WHERE match_id = ?", [match_id])
+        con.execute(
+            "INSERT INTO raw_matches VALUES (?, ?, ?, ?)",
+            [match_id, item["name"], item["sha256"], item["source_json"]],
+        )
+
         for table in (
             "wicket_fielders", "wickets", "delivery_extras", "deliveries",
             "innings", "match_players", "match_officials", "player_of_match",
@@ -113,14 +120,19 @@ def refresh_database(force_download=False):
     try:
         initialize_schema(con)
         known = dict(con.execute("SELECT match_id, source_sha256 FROM ingestion_manifest").fetchall())
-        changed = [mid for mid, item in incoming.items() if known.get(mid) != item["sha256"]]
+        raw_known = set(row[0] for row in con.execute("SELECT match_id FROM raw_matches").fetchall())
+        # Backfill every existing match into raw_matches, even if its hash is unchanged.
+        changed = [
+            mid for mid, item in incoming.items()
+            if known.get(mid) != item["sha256"] or mid not in raw_known
+        ]
         removed = set(known) - set(incoming)
 
         for match_id in changed:
             ingest_match(con, match_id, incoming[match_id])
         for match_id in removed:
             for table in (
-                "wicket_fielders", "wickets", "delivery_extras", "deliveries",
+                "raw_matches", "wicket_fielders", "wickets", "delivery_extras", "deliveries",
                 "innings", "match_players", "match_officials", "player_of_match",
                 "ingestion_manifest", "matches",
             ):
@@ -131,6 +143,7 @@ def refresh_database(force_download=False):
             "inserted_or_updated": len(changed),
             "unchanged": len(incoming) - len(changed),
             "removed": len(removed),
+            "raw_json_documents": con.execute("SELECT COUNT(*) FROM raw_matches").fetchone()[0],
         }
     finally:
         con.close()

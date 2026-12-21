@@ -83,6 +83,8 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
                             f"FROM raw.{qtable} WHERE match_id IN ({placeholders})", ids
                         )
 
+                # Drop the dependent view before replacing the curated matches table.
+                con.execute("DROP VIEW IF EXISTS v_delivery_summary")
                 matches_df = con.execute("SELECT * FROM matches").df()
                 cleaned_matches = standardize_match_seasons(matches_df)
                 con.register("_cleaned_matches_df", cleaned_matches)

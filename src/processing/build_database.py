@@ -69,14 +69,15 @@ def build_processed_database(
                 "Raw database has no ingestion_manifest. Run raw ingestion first."
             )
 
-        processed_tables = _database_tables(con, "processed")
+        processed_database_name = con.execute("SELECT current_database()").fetchone()[0]
+        processed_tables = _database_tables(con, processed_database_name)
         if not rebuild:
             for table in raw_tables:
                 raw_columns = _columns(con, "raw", table)
                 if table not in processed_tables:
                     rebuild = True
                     break
-                processed_columns = _columns(con, "processed", table)
+                processed_columns = _columns(con, processed_database_name, table)
                 expected_columns = raw_columns + (
                     ["source_season"]
                     if table == "matches" and "source_season" not in raw_columns

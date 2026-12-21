@@ -28,8 +28,8 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
         previous = con.execute("SELECT value FROM processing_metadata WHERE key='processing_version'").fetchone()
         rebuild = force_rebuild or previous is None or previous[0] != PROCESSING_VERSION
         table_names = [r[0] for r in con.execute("""
-            SELECT table_name FROM raw.information_schema.tables
-            WHERE table_schema='main' AND table_type='BASE TABLE' ORDER BY table_name
+            SELECT table_name FROM duckdb_tables()
+            WHERE database_name='raw' AND schema_name='main' ORDER BY table_name
         """).fetchall()]
         if "ingestion_manifest" not in table_names:
             raise RuntimeError("Raw database has no ingestion_manifest; run raw ingestion first.")
@@ -59,8 +59,8 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
                 for table in table_names:
                     qtable = _quote_identifier(table)
                     raw_columns = [r[0] for r in con.execute(
-                        "SELECT column_name FROM raw.information_schema.columns "
-                        f"WHERE table_schema='main' AND table_name={_sql_string(table)} ORDER BY ordinal_position"
+                        "SELECT column_name FROM duckdb_columns() "
+                        f"WHERE database_name='raw' AND schema_name='main' AND table_name={_sql_string(table)} ORDER BY column_index"
                     ).fetchall()]
                     if "match_id" not in raw_columns:
                         continue

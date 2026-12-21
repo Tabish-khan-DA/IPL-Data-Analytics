@@ -92,42 +92,18 @@ hr{border-color:rgba(255,255,255,.72)}
 .workspace-strip{display:flex;align-items:center;gap:10px;margin:0 0 1.2rem;padding:10px 15px;border:1px solid var(--line);border-radius:15px;background:var(--surface);box-shadow:var(--raised-sm);font-size:.7rem;letter-spacing:.1em;font-weight:700}
 .workspace-label{color:var(--muted)}.workspace-separator{color:var(--muted);opacity:.55}.workspace-current{color:var(--accent)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-html[data-theme="dark"]{
- --canvas:#1a2633;--surface:#233343;--surface-hi:#2b3e50;--ink:#edf3f8;--muted:#a6b7c8;
- --line:rgba(255,255,255,.08);--accent:#8eabff;--accent-soft:#30486d;--teal:#55c8bd;
- --raised:8px 8px 18px rgba(8,16,25,.42),-7px -7px 18px rgba(62,83,105,.22);
- --raised-sm:4px 4px 10px rgba(8,16,25,.34),-4px -4px 10px rgba(62,83,105,.18);
- --inset:inset 3px 3px 7px rgba(8,16,25,.3),inset -3px -3px 7px rgba(62,83,105,.18)
-}
-html[data-theme="dark"] .stApp{background:radial-gradient(ellipse at 15% 0%,#2a3b4d 0%,transparent 40%),var(--canvas)}
-html[data-theme="dark"] [data-testid="stSidebar"]{background:var(--surface)!important;border-color:var(--line)!important;box-shadow:7px 0 22px rgba(0,0,0,.2)}
-html[data-theme="dark"] [data-testid="stSidebar"] *{color:var(--ink)}
-html[data-theme="dark"] [data-baseweb="select"]>div,html[data-theme="dark"] [data-baseweb="input"]>div,html[data-theme="dark"] [data-baseweb="textarea"]>div{background:var(--surface-hi)!important;border-color:var(--line)!important}
-html[data-theme="dark"] [data-baseweb="select"] input,html[data-theme="dark"] [data-baseweb="input"] input{color:var(--ink)!important}
-html[data-theme="dark"] [data-baseweb="popover"] [role="listbox"]{background:var(--surface-hi)!important;border-color:var(--line)!important}
-html[data-theme="dark"] [data-baseweb="popover"] [role="option"]{color:var(--ink)!important}
-html[data-theme="dark"] [data-baseweb="popover"] [role="option"]:hover{background:var(--accent-soft)!important}
-html[data-theme="dark"] .stRadio [role="radio"][aria-checked="true"]{background:var(--surface-hi);border-color:var(--line)}
-html[data-theme="dark"] .stRadio [role="radio"] p{color:var(--ink)}
-html[data-theme="dark"] .insight{background:var(--surface);color:var(--ink)}
 </style>
 """, unsafe_allow_html=True)
 
-_theme_base = (st.get_option("theme.base") or "light").lower()
-_is_light = _theme_base == "light"
-PLOT = dict(template="plotly_white" if _is_light else "plotly_dark",
+# The dashboard is intentionally light-only; ignore the host application's theme preference.
+PLOT = dict(template="plotly_white",
             paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="DM Sans", color="#65727e" if _is_light else "#a3b0b8", size=12),
+            font=dict(family="DM Sans", color="#65758a", size=12),
             margin=dict(l=16,r=16,t=42,b=16),
-            hoverlabel=dict(bgcolor="#ffffff" if _is_light else "#202e37",
-                            font_color="#17232d" if _is_light else "#edf2f4"),
-            xaxis=dict(gridcolor="#edf0f2" if _is_light else "#30404a",
-                       zerolinecolor="#dfe5e9" if _is_light else "#40515b",
-                       linecolor="#dfe5e9" if _is_light else "#40515b"),
-            yaxis=dict(gridcolor="#edf0f2" if _is_light else "#30404a",
-                       zerolinecolor="#dfe5e9" if _is_light else "#40515b",
-                       linecolor="#dfe5e9" if _is_light else "#40515b"))
-ACCENT, TEAL, INK, MUTED = ("#26745c", "#79a994", "#17232d", "#65727e") if _is_light else ("#83c9a8", "#6da88d", "#edf2f4", "#a3b0b8")
+            hoverlabel=dict(bgcolor="#ffffff", font_color="#172538"),
+            xaxis=dict(gridcolor="#edf1f5", zerolinecolor="#dfe5e9", linecolor="#dfe5e9"),
+            yaxis=dict(gridcolor="#edf1f5", zerolinecolor="#dfe5e9", linecolor="#dfe5e9"))
+ACCENT, TEAL, INK, MUTED = "#315fe8", "#20a7a0", "#172538", "#65758a"
 
 @st.cache_data(ttl=300, show_spinner=False)
 def query(sql, params=None):

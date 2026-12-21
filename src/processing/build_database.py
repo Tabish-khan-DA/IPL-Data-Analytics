@@ -63,6 +63,7 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
             for name, kind in con.execute("""
                 SELECT table_name, table_type FROM information_schema.tables
                 WHERE table_schema='main' AND table_name <> 'processing_metadata'
+                ORDER BY CASE WHEN table_type='VIEW' THEN 0 ELSE 1 END
             """).fetchall():
                 con.execute(f"DROP {'VIEW' if kind == 'VIEW' else 'TABLE'} IF EXISTS {_quote_identifier(name)}")
 

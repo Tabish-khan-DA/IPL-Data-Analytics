@@ -44,14 +44,14 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
                 ).fetchall()]
                 processed_exists = con.execute(
                     "SELECT COUNT(*) FROM information_schema.tables "
-                    "WHERE table_schema='main' AND table_name=?", [table]
+                    "WHERE table_catalog=current_database() AND table_schema='main' AND table_name=?", [table]
                 ).fetchone()[0]
                 if not processed_exists:
                     rebuild = True
                     break
                 processed_columns = [r[0] for r in con.execute(
                     "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_schema='main' AND table_name=? ORDER BY ordinal_position",
+                    "WHERE table_catalog=current_database() AND table_schema='main' AND table_name=? ORDER BY ordinal_position",
                     [table],
                 ).fetchall()]
                 expected_columns = raw_columns + (["source_season"] if table == "matches" and "source_season" not in raw_columns else [])
@@ -62,7 +62,7 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
         if rebuild:
             for name, kind in con.execute("""
                 SELECT table_name, table_type FROM information_schema.tables
-                WHERE table_schema='main' AND table_name <> 'processing_metadata'
+                WHERE table_catalog=current_database() AND table_schema='main' AND table_name <> 'processing_metadata'
                 ORDER BY CASE WHEN table_type='VIEW' THEN 0 ELSE 1 END
             """).fetchall():
                 con.execute(f"DROP {'VIEW' if kind == 'VIEW' else 'TABLE'} IF EXISTS {_quote_identifier(name)}")
@@ -71,7 +71,7 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
         raw_ids = set(raw_hashes)
         manifest_exists = con.execute("""
             SELECT COUNT(*) FROM information_schema.tables
-            WHERE table_schema='main' AND table_name='ingestion_manifest'
+            WHERE table_catalog=current_database() AND table_schema='main' AND table_name='ingestion_manifest'
         """).fetchone()[0] > 0
         if rebuild or not manifest_exists:
             changed_ids, removed_ids = raw_ids, set()
@@ -93,7 +93,7 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
                         continue
                     columns_sql = ", ".join(_quote_identifier(c) for c in raw_columns)
                     exists = con.execute(
-                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='main' AND table_name=?",
+                        "SELECT COUNT(*) FROM information_schema.tables WHERE table_catalog=current_database() AND table_schema='main' AND table_name=?",
                         [table],
                     ).fetchone()[0]
                     if not exists:

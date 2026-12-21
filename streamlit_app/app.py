@@ -102,6 +102,35 @@ html[data-theme="dark"] .stRadio [role="radio"] p{color:var(--ink)}
 html[data-theme="dark"] .insight{background:var(--surface);color:var(--ink)}
 html[data-theme="dark"] [data-testid="stSidebar"]{background:var(--surface);border-color:var(--line)}
 html[data-theme="dark"] [data-testid="stSidebar"] *{color:var(--ink)}
+
+/* Persistent navigation rail and restrained workspace breadcrumb. */
+[data-testid="stSidebar"] {
+ background:var(--surface)!important;
+ border-right:1px solid var(--line)!important;
+ box-shadow:6px 0 24px rgba(23,35,45,.035);
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] [role="radiogroup"] {
+ display:flex;flex-direction:column;gap:6px;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label {
+ width:100%;padding:10px 12px;border:1px solid transparent;border-radius:10px;
+ transition:background .16s ease,border-color .16s ease;
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {
+ background:var(--accent-soft);border-color:var(--line);
+}
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover {
+ background:var(--surface-soft);border-color:var(--line);
+}
+.workspace-strip {
+ display:flex;align-items:center;gap:10px;margin:0 0 1.35rem;
+ padding:10px 0 13px;border-bottom:1px solid var(--line);
+ font-size:.72rem;letter-spacing:.11em;font-weight:700;
+}
+.workspace-label{color:var(--muted)}
+.workspace-separator{color:var(--muted);opacity:.55}
+.workspace-current{color:var(--accent)}
+html[data-theme="dark"] [data-testid="stSidebar"]{box-shadow:6px 0 24px rgba(0,0,0,.14)}
 </style>
 """, unsafe_allow_html=True)
 
@@ -159,22 +188,27 @@ if not DATABASE_PATH.exists():
             st.error(f"Could not install the prebuilt database: {exc}")
             st.stop()
 
-# Product navigation and global filter bar.
-st.markdown("""
-<div class="top-brand">
-  <div class="brand-mark">🏏</div>
-  <div><div class="brand-name">IPL Intelligence</div><div class="brand-sub">Tournament & player analytics</div></div>
-</div>
-""", unsafe_allow_html=True)
-nav_col, season_col, refresh_col = st.columns([2.3, 1.15, .85], vertical_alignment="bottom")
-with nav_col:
-    page = st.radio("WORKSPACE", ["Overview", "Team Analysis", "Player Analysis"],
-                    horizontal=True, label_visibility="collapsed")
-with season_col:
+# Persistent primary navigation and global controls.
+with st.sidebar:
+    st.markdown("""
+    <div class="top-brand">
+      <div class="brand-mark">🏏</div>
+      <div><div class="brand-name">IPL Intelligence</div><div class="brand-sub">Analytics workspace</div></div>
+    </div>
+    """, unsafe_allow_html=True)
+    st.markdown("<div class='eyebrow'>WORKSPACES</div>", unsafe_allow_html=True)
+    page = st.radio("PRIMARY NAVIGATION", ["Overview", "Team Analysis", "Player Analysis"],
+                    label_visibility="collapsed")
+    st.divider()
+    st.markdown("<div class='eyebrow'>GLOBAL FILTERS</div>", unsafe_allow_html=True)
     seasons = query("SELECT DISTINCT season FROM matches WHERE season IS NOT NULL ORDER BY TRY_CAST(season AS INTEGER) DESC").season.astype(str).tolist()
-    season = st.selectbox("SEASON", ["All seasons"] + seasons, label_visibility="visible")
-with refresh_col:
-    if st.button("Refresh data", use_container_width=True):
+    season = st.selectbox("SEASON", ["All seasons"] + seasons)
+    st.divider()
+    meta = query("SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues FROM matches").iloc[0]
+    st.markdown("<div class='eyebrow'>DATA COVERAGE</div>", unsafe_allow_html=True)
+    st.caption(f"{fmt_int(meta.matches)} matches")
+    st.caption(f"{fmt_int(meta.seasons)} seasons · {fmt_int(meta.venues)} venues")
+    if st.button("↻ Refresh source data", use_container_width=True):
         with st.spinner("Checking Cricsheet for changes..."):
             try:
                 result = refresh_database(force_download=True)
@@ -183,9 +217,14 @@ with refresh_col:
                 st.rerun()
             except Exception as exc:
                 st.error(f"Refresh failed: {exc}")
-meta = query("SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues FROM matches").iloc[0]
-st.caption(f"DATA COVERAGE  ·  {fmt_int(meta.matches)} matches  ·  {fmt_int(meta.seasons)} seasons  ·  {fmt_int(meta.venues)} venues")
-st.divider()
+
+st.markdown("""
+<div class="workspace-strip">
+ <span class="workspace-label">IPL INTELLIGENCE</span>
+ <span class="workspace-separator">/</span>
+ <span class="workspace-current">""" + page + """</span>
+</div>
+""", unsafe_allow_html=True)
 
 season_clause, season_args = season_filter_sql(season)
 

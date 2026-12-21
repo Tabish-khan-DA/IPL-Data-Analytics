@@ -90,7 +90,8 @@ def build_processed_database(
         if rebuild:
             con.execute("DROP VIEW IF EXISTS v_delivery_summary")
             for table in processed_tables:
-                con.execute(f"DROP TABLE IF EXISTS {_quote_identifier(table)}")
+                if table != "processing_metadata":
+                    con.execute(f"DROP TABLE IF EXISTS {_quote_identifier(table)}")
             processed_tables = set()
 
         raw_hashes = dict(

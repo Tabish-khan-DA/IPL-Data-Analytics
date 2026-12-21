@@ -21,34 +21,49 @@ st.set_page_config(page_title="IPL Intelligence", page_icon="🏏", layout="wide
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
-:root { --ink:#17212b; --muted:#687582; --paper:#f4f5f2; --panel:#ffffff; --line:#e4e8e5; --accent:#e45b35; --teal:#167c80; }
-html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
-.stApp { background:var(--paper); color:var(--ink); }
-.block-container { padding-top:2.0rem; padding-bottom:3rem; max-width:1440px; }
-h1,h2,h3 { font-family:'Space Grotesk',sans-serif !important; letter-spacing:-.035em; color:var(--ink); }
-h1 { font-size:2.35rem !important; font-weight:700 !important; }
-h2 { font-size:1.35rem !important; margin-top:1.25rem !important; }
-h3 { font-size:1.02rem !important; }
-[data-testid="stSidebar"] { background:#18232d; }
-[data-testid="stSidebar"] * { color:#f3f5f3 !important; }
-[data-testid="stSidebar"] [data-baseweb="select"] * { color:#17212b !important; }
-[data-testid="stMetric"] { background:#fff; border:1px solid var(--line); border-radius:12px; padding:15px 17px; }
-[data-testid="stMetricLabel"] { color:#687582 !important; font-size:.78rem !important; }
-[data-testid="stMetricValue"] { font-family:'Space Grotesk',sans-serif; font-size:1.8rem !important; }
-div[data-testid="stVerticalBlockBorderWrapper"] { border-color:var(--line); border-radius:14px; }
-.eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.13em; font-size:.72rem; font-weight:700; margin-bottom:.35rem; }
-.deck { color:var(--muted); font-size:1rem; max-width:850px; margin-bottom:1.2rem; }
-.section-note { color:var(--muted); font-size:.84rem; margin-top:-.55rem; margin-bottom:.7rem; }
-.insight { background:#fff; border-left:4px solid var(--accent); border-radius:8px; padding:13px 16px; color:#34414b; margin:.4rem 0 1rem 0; }
-.small-label { color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.08em; }
-hr { border-color:var(--line); }
+:root {
+ --canvas:#101a18; --glass:rgba(255,255,255,.075); --glass-line:rgba(255,255,255,.19);
+ --glass-highlight:rgba(255,255,255,.27); --ink:#f3f7f5; --muted:rgba(232,242,237,.68);
+ --accent:#a3e6bd;
+}
+html,body,[class*="css"]{font-family:'DM Sans',sans-serif}
+.stApp{color:var(--ink);background:radial-gradient(ellipse at 14% 5%,rgba(78,132,108,.27),transparent 34%),radial-gradient(ellipse at 88% 18%,rgba(80,119,105,.18),transparent 30%),linear-gradient(145deg,#101a18 0%,#172722 48%,#101a18 100%);background-attachment:fixed}
+.block-container{padding-top:2.1rem;padding-bottom:3rem;max-width:1460px}
+h1,h2,h3{font-family:'Space Grotesk',sans-serif!important;letter-spacing:-.035em;color:var(--ink)!important}
+h1{font-size:2.35rem!important;font-weight:700!important} h2{font-size:1.35rem!important;margin-top:1.25rem!important} h3{font-size:1.02rem!important}
+p,label,[data-testid="stCaptionContainer"]{color:var(--muted)}
+[data-testid="stSidebar"]{background:rgba(17,29,25,.48);border-right:1px solid rgba(255,255,255,.12);backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%)}
+[data-testid="stSidebar"]>div{background:transparent}
+[data-testid="stSidebar"] *{color:var(--ink)}
+[data-testid="stSidebar"] [data-baseweb="select"] *{color:#18241f!important}
+[data-testid="stMetric"],div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{background:linear-gradient(135deg,rgba(255,255,255,.115),rgba(255,255,255,.045));border:1px solid var(--glass-line);border-top-color:var(--glass-highlight);border-radius:18px;box-shadow:0 12px 34px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%)}
+[data-testid="stMetric"]{padding:16px 18px}
+[data-testid="stMetricLabel"]{color:var(--muted)!important;font-size:.76rem!important;letter-spacing:.07em}
+[data-testid="stMetricValue"]{font-family:'Space Grotesk',sans-serif;color:var(--ink);font-size:1.8rem!important}
+[data-testid="stMetricDelta"]{color:var(--accent)!important}
+[data-baseweb="select"]>div,[data-baseweb="input"]>div,[data-baseweb="textarea"]>div{background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:12px!important;backdrop-filter:blur(14px)}
+[data-baseweb="select"] input,[data-baseweb="input"] input{color:var(--ink)!important}
+.stButton>button{border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(255,255,255,.09);color:var(--ink);backdrop-filter:blur(14px);transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.stButton>button:hover{background:rgba(163,230,189,.15);border-color:rgba(163,230,189,.5);color:var(--ink);transform:translateY(-1px)}
+.eyebrow{color:var(--accent);text-transform:uppercase;letter-spacing:.15em;font-size:.7rem;font-weight:700;margin-bottom:.4rem}
+.deck{color:var(--muted);font-size:1rem;max-width:850px;margin-bottom:1.2rem}
+.section-note{color:var(--muted);font-size:.84rem;margin-top:-.55rem;margin-bottom:.7rem}
+.insight{background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.16);border-left:3px solid var(--accent);border-radius:14px;padding:14px 17px;color:var(--ink);margin:.4rem 0 1rem 0;backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%)}
+.insight b{color:var(--accent)} .small-label{color:var(--muted);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em}
+hr{border-color:rgba(255,255,255,.13)}
+[data-testid="stDataFrame"]{border:1px solid var(--glass-line);border-radius:14px;overflow:hidden}
+[data-testid="stPlotlyChart"]{background:transparent}
+@media(prefers-reduced-transparency:reduce){[data-testid="stMetric"],div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"],[data-testid="stSidebar"]{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,39,33,.96)}}
 </style>
 """, unsafe_allow_html=True)
 
-PLOT = dict(template="plotly_white", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="DM Sans", color="#26333d", size=12), margin=dict(l=12,r=12,t=38,b=12),
-            hoverlabel=dict(bgcolor="#17212b", font_color="#fff"))
-ACCENT, TEAL, INK, MUTED = "#e45b35", "#167c80", "#26333d", "#89949b"
+PLOT = dict(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(family="DM Sans", color="rgba(243,247,245,.78)", size=12),
+            margin=dict(l=12,r=12,t=38,b=12),
+            hoverlabel=dict(bgcolor="#172722", font_color="#f3f7f5"),
+            xaxis=dict(gridcolor="rgba(255,255,255,.09)", zerolinecolor="rgba(255,255,255,.12)"),
+            yaxis=dict(gridcolor="rgba(255,255,255,.09)", zerolinecolor="rgba(255,255,255,.12)"))
+ACCENT, TEAL, INK, MUTED = "#A3E6BD", "#6FAF91", "#F3F7F5", "rgba(232,242,237,.68)"
 
 @st.cache_data(ttl=300, show_spinner=False)
 def query(sql, params=None):

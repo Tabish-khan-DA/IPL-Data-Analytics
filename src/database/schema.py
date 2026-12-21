@@ -1,7 +1,13 @@
-"""Raw DuckDB schema. Source values are preserved exactly as received."""
+"""DuckDB schema, including an unmodified text copy of every source JSON file."""
 from src.database.connection import get_connection
 
 DDL = """
+CREATE TABLE IF NOT EXISTS raw_matches(
+    match_id VARCHAR PRIMARY KEY,
+    source_file VARCHAR NOT NULL,
+    source_sha256 VARCHAR NOT NULL,
+    source_json VARCHAR NOT NULL
+);
 CREATE TABLE IF NOT EXISTS matches(
     match_id VARCHAR PRIMARY KEY, source_file VARCHAR, source_sha256 VARCHAR,
     data_version VARCHAR, source_revision INTEGER, season VARCHAR,

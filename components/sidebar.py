@@ -11,10 +11,11 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.config import DATABASE_PATH
+from src.config import DATABASE_PATH, PROCESSED_DATABASE_PATH
 from src.database.connection import get_connection
 from src.ingestion.prebuilt_database import install_prebuilt_database
 from src.ingestion.refresh_database import refresh_database
+from src.processing.build_database import build_processed_database
 
 st.set_page_config(page_title="IPL Intelligence", page_icon="🏏", layout="wide", initial_sidebar_state="expanded")
 
@@ -131,6 +132,16 @@ if not DATABASE_PATH.exists():
             st.error(f"Could not install the prebuilt database: {exc}")
             st.stop()
 
+if not PROCESSED_DATABASE_PATH.exists():
+    st.markdown("<div class='eyebrow'>IPL INTELLIGENCE · CURATED DATA</div>", unsafe_allow_html=True)
+    with st.spinner("Building the processed analytics database from raw data..."):
+        try:
+            build_processed_database()
+            st.cache_data.clear()
+        except Exception as exc:
+            st.error(f"Could not build the processed database: {exc}")
+            st.stop()
+
 # Persistent primary navigation and global controls.
 with st.sidebar:
     st.markdown("""
@@ -155,8 +166,9 @@ with st.sidebar:
         with st.spinner("Checking Cricsheet for changes..."):
             try:
                 result = refresh_database(force_download=True)
+                processed_result = build_processed_database()
                 st.cache_data.clear()
-                st.success(f"Refresh complete · {result['inserted_or_updated']} changed, {result['unchanged']} unchanged.")
+                st.success(f"Raw refresh complete · {result['inserted_or_updated']} source matches changed; {processed_result['matches_changed']} matches processed.")
                 st.rerun()
             except Exception as exc:
                 st.error(f"Refresh failed: {exc}")

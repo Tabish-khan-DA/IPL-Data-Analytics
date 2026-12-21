@@ -54,16 +54,74 @@ hr{border-color:rgba(255,255,255,.13)}
 [data-testid="stDataFrame"]{border:1px solid var(--glass-line);border-radius:14px;overflow:hidden}
 [data-testid="stPlotlyChart"]{background:transparent}
 @media(prefers-reduced-transparency:reduce){[data-testid="stMetric"],div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"],[data-testid="stSidebar"]{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,39,33,.96)}}
+
+/* Keep Streamlit's top chrome visually integrated with the page. */
+header[data-testid="stHeader"] { background:transparent !important; }
+header[data-testid="stHeader"] [data-testid="stToolbar"] { background:transparent !important; }
+[data-testid="stDecoration"] { display:none; }
+html[data-theme="light"] {
+ --ink:#20332b; --muted:rgba(32,51,43,.68);
+ --glass:rgba(255,255,255,.58); --glass-line:rgba(49,93,75,.18);
+ --glass-highlight:rgba(255,255,255,.9); --accent:#315D4B;
+}
+html[data-theme="light"] .stApp {
+ color:var(--ink);
+ background:radial-gradient(ellipse at 14% 5%,rgba(163,230,189,.28),transparent 34%),
+ radial-gradient(ellipse at 88% 18%,rgba(49,93,75,.10),transparent 30%),
+ linear-gradient(145deg,#edf4ef 0%,#e4eee8 48%,#f5f8f5 100%);
+}
+html[data-theme="light"] h1,html[data-theme="light"] h2,html[data-theme="light"] h3,
+html[data-theme="light"] p,html[data-theme="light"] label,
+html[data-theme="light"] [data-testid="stCaptionContainer"] { color:var(--ink)!important; }
+html[data-theme="light"] [data-testid="stSidebar"] {
+ background:rgba(255,255,255,.48);border-right:1px solid rgba(49,93,75,.13);
+}
+html[data-theme="light"] [data-testid="stSidebar"] * { color:#20332b!important; }
+html[data-theme="light"] [data-testid="stSidebar"] [data-baseweb="select"] * { color:#20332b!important; }
+html[data-theme="light"] [data-testid="stMetric"],
+html[data-theme="light"] div[data-testid="stVerticalBlockBorderWrapper"],
+html[data-theme="light"] div[data-testid="stExpander"] {
+ background:linear-gradient(135deg,rgba(255,255,255,.78),rgba(255,255,255,.43));
+ border-color:rgba(49,93,75,.16);border-top-color:rgba(255,255,255,.95);
+ box-shadow:0 10px 28px rgba(34,66,49,.07),inset 0 1px 0 rgba(255,255,255,.85);
+}
+html[data-theme="light"] [data-testid="stMetricLabel"],
+html[data-theme="light"] [data-testid="stMetricValue"] { color:#20332b!important; }
+html[data-theme="light"] [data-baseweb="select"]>div,
+html[data-theme="light"] [data-baseweb="input"]>div,
+html[data-theme="light"] [data-baseweb="textarea"]>div {
+ background:rgba(255,255,255,.72)!important;border-color:rgba(49,93,75,.2)!important;
+}
+html[data-theme="light"] [data-baseweb="select"] input,
+html[data-theme="light"] [data-baseweb="input"] input { color:#20332b!important; }
+html[data-theme="light"] .stButton>button {
+ background:rgba(255,255,255,.64);color:#20332b;border-color:rgba(49,93,75,.2);
+}
+html[data-theme="light"] .stButton>button:hover { background:rgba(163,230,189,.35);color:#20332b; }
+html[data-theme="light"] .insight {
+ background:rgba(255,255,255,.62);color:#20332b;border-color:rgba(49,93,75,.16);
+ border-left-color:#315D4B;
+}
+html[data-theme="light"] .insight b,html[data-theme="light"] .eyebrow { color:#315D4B; }
+html[data-theme="light"] hr { border-color:rgba(49,93,75,.16); }
+html[data-theme="light"] [data-testid="stDataFrame"] { border-color:rgba(49,93,75,.18); }
+html[data-theme="light"] [data-testid="stAlert"] { color:#20332b; }
 </style>
 """, unsafe_allow_html=True)
 
-PLOT = dict(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="DM Sans", color="rgba(243,247,245,.78)", size=12),
+_theme_base = (st.get_option("theme.base") or "dark").lower()
+_is_light = _theme_base == "light"
+PLOT = dict(template="plotly_white" if _is_light else "plotly_dark",
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+            font=dict(family="DM Sans", color="#20332b" if _is_light else "rgba(243,247,245,.78)", size=12),
             margin=dict(l=12,r=12,t=38,b=12),
-            hoverlabel=dict(bgcolor="#172722", font_color="#f3f7f5"),
-            xaxis=dict(gridcolor="rgba(255,255,255,.09)", zerolinecolor="rgba(255,255,255,.12)"),
-            yaxis=dict(gridcolor="rgba(255,255,255,.09)", zerolinecolor="rgba(255,255,255,.12)"))
-ACCENT, TEAL, INK, MUTED = "#A3E6BD", "#6FAF91", "#F3F7F5", "rgba(232,242,237,.68)"
+            hoverlabel=dict(bgcolor="#ffffff" if _is_light else "#172722",
+                            font_color="#20332b" if _is_light else "#f3f7f5"),
+            xaxis=dict(gridcolor="rgba(49,93,75,.12)" if _is_light else "rgba(255,255,255,.09)",
+                       zerolinecolor="rgba(49,93,75,.16)" if _is_light else "rgba(255,255,255,.12)"),
+            yaxis=dict(gridcolor="rgba(49,93,75,.12)" if _is_light else "rgba(255,255,255,.09)",
+                       zerolinecolor="rgba(49,93,75,.16)" if _is_light else "rgba(255,255,255,.12)"))
+ACCENT, TEAL, INK, MUTED = ("#315D4B", "#6FAF91", "#20332b", "rgba(32,51,43,.68)") if _is_light else ("#A3E6BD", "#6FAF91", "#F3F7F5", "rgba(232,242,237,.68)")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def query(sql, params=None):

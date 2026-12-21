@@ -133,13 +133,11 @@ if not DATABASE_PATH.exists():
             st.stop()
 
 if not PROCESSED_DATABASE_PATH.exists():
-    with st.spinner("Building the processed analytics database from raw data..."):
-        try:
-            build_processed_database()
-            st.cache_data.clear()
-        except Exception as exc:
-            st.error(f"Could not build the processed database: {exc}")
-            st.stop()
+    st.error(
+        "The processed analytics database is not available. "
+        "Run notebook 03_data_cleaning_and_standardisation.ipynb first."
+    )
+    st.stop()
 
 # Persistent primary navigation and global controls.
 with st.sidebar:

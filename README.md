@@ -46,7 +46,7 @@ Launch the dashboard:
 python -m streamlit run app.py
 ```
 
-The first Streamlit launch installs the published raw DuckDB if it is not present, then builds processed DuckDB. The dashboard reads only the processed database.
+Run notebooks 01, 02 and 03 in order: notebook 01 downloads/ingests raw data only when the raw database is absent; notebook 03 builds or incrementally updates processed DuckDB. Streamlit refuses to start if the processed database has not been created and reads only processed data. The dashboard refresh button updates raw ingestion and then incrementally refreshes processed data using the approved cleaning functions.
 
 ## Project structure
 

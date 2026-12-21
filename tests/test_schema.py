@@ -32,6 +32,7 @@ def test_processed_database_standardises_season_without_changing_raw(tmp_path):
     finally:
         con.close()
     result = build_processed_database(raw_path, processed_path)
+    second_result = build_processed_database(raw_path, processed_path)
     raw = get_connection(database_path=raw_path, read_only=True)
     processed = get_connection(database_path=processed_path, read_only=True)
     try:
@@ -40,6 +41,7 @@ def test_processed_database_standardises_season_without_changing_raw(tmp_path):
         assert processed.execute("SELECT season, source_season FROM matches ORDER BY match_id").fetchall() == [
             ("2008", "2007/08"), ("2010", "2009/10")]
         assert result["matches_changed"] == 2
+        assert second_result["matches_changed"] == 0
     finally:
         raw.close()
         processed.close()

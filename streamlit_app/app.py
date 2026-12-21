@@ -79,7 +79,7 @@ div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{
 .insight b{color:var(--accent)}
 hr{border-color:rgba(255,255,255,.72)}
 [data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--raised-sm)}
-[data-testid="stPlotlyChart"]{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:8px 9px 3px;box-shadow:var(--raised)}
+[data-testid="stPlotlyChart"]{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:8px 9px 3px;box-shadow:var(--raised);overflow:visible;min-width:0}
 [data-testid="stAlert"]{border-radius:14px}
 .top-brand{display:flex;align-items:center;gap:11px;margin-bottom:1.1rem;padding:10px 9px}
 .brand-mark{width:38px;height:38px;border-radius:13px;background:linear-gradient(145deg,#416ff0,#2549c5);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;box-shadow:4px 4px 9px rgba(49,95,232,.25),-3px -3px 8px rgba(255,255,255,.7)}
@@ -115,7 +115,7 @@ def query(sql, params=None):
 
 def chart(fig, height=340):
     fig.update_layout(**PLOT, height=height)
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, use_container_width=True)
 
 def metric_row(items):
     cols = st.columns(len(items))

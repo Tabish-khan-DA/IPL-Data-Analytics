@@ -1,0 +1,5 @@
+"""Shared dashboard palette."""
+ACCENT="#315fe8"
+TEAL="#20a7a0"
+INK="#172538"
+MUTED="#65758a"

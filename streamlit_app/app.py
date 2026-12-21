@@ -20,108 +20,106 @@ st.set_page_config(page_title="IPL Intelligence", page_icon="🏏", layout="wide
 # Editorial sports-analytics visual system: restrained ink, warm paper, and one IPL-inspired accent.
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root {
- --canvas:#101a18; --glass:rgba(255,255,255,.075); --glass-line:rgba(255,255,255,.19);
- --glass-highlight:rgba(255,255,255,.27); --ink:#f3f7f5; --muted:rgba(232,242,237,.68);
- --accent:#a3e6bd;
+ --canvas:#f3f5f7; --surface:#ffffff; --surface-soft:#f8fafb; --ink:#17232d;
+ --muted:#65727e; --line:#e2e7eb; --accent:#26745c; --accent-soft:#e6f1ec;
+ --shadow:0 8px 24px rgba(23,35,45,.055),0 1px 2px rgba(23,35,45,.04);
 }
 html,body,[class*="css"]{font-family:'DM Sans',sans-serif}
-.stApp{color:var(--ink);background:radial-gradient(ellipse at 14% 5%,rgba(78,132,108,.27),transparent 34%),radial-gradient(ellipse at 88% 18%,rgba(80,119,105,.18),transparent 30%),linear-gradient(145deg,#101a18 0%,#172722 48%,#101a18 100%);background-attachment:fixed}
-.block-container{padding-top:2.1rem;padding-bottom:3rem;max-width:1460px}
-h1,h2,h3{font-family:'Space Grotesk',sans-serif!important;letter-spacing:-.035em;color:var(--ink)!important}
-h1{font-size:2.35rem!important;font-weight:700!important} h2{font-size:1.35rem!important;margin-top:1.25rem!important} h3{font-size:1.02rem!important}
+.stApp{background:var(--canvas);color:var(--ink)}
+.block-container{max-width:1500px;padding:2.0rem 2.3rem 3.5rem}
+h1,h2,h3{font-family:'Manrope',sans-serif!important;letter-spacing:-.035em;color:var(--ink)!important}
+h1{font-size:2.25rem!important;font-weight:800!important;line-height:1.12!important}
+h2{font-size:1.24rem!important;font-weight:750!important;margin-top:1.35rem!important}
+h3{font-size:1rem!important;font-weight:700!important}
 p,label,[data-testid="stCaptionContainer"]{color:var(--muted)}
-[data-testid="stSidebar"]{background:rgba(17,29,25,.48);border-right:1px solid rgba(255,255,255,.12);backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%)}
-[data-testid="stSidebar"]>div{background:transparent}
+header[data-testid="stHeader"]{background:transparent!important}
+[data-testid="stDecoration"]{display:none}
+[data-testid="stSidebar"]{background:var(--surface);border-right:1px solid var(--line)}
+[data-testid="stSidebar"]>div{background:var(--surface)}
 [data-testid="stSidebar"] *{color:var(--ink)}
-[data-testid="stSidebar"] [data-baseweb="select"] *{color:#18241f!important}
-[data-testid="stMetric"],div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{background:linear-gradient(135deg,rgba(255,255,255,.115),rgba(255,255,255,.045));border:1px solid var(--glass-line);border-top-color:var(--glass-highlight);border-radius:18px;box-shadow:0 12px 34px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%)}
-[data-testid="stMetric"]{padding:16px 18px}
-[data-testid="stMetricLabel"]{color:var(--muted)!important;font-size:.76rem!important;letter-spacing:.07em}
-[data-testid="stMetricValue"]{font-family:'Space Grotesk',sans-serif;color:var(--ink);font-size:1.8rem!important}
-[data-testid="stMetricDelta"]{color:var(--accent)!important}
-[data-baseweb="select"]>div,[data-baseweb="input"]>div,[data-baseweb="textarea"]>div{background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:12px!important;backdrop-filter:blur(14px)}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:var(--muted)}
+[data-testid="stMetric"]{
+ background:var(--surface);border:1px solid var(--line);border-radius:15px;
+ padding:17px 18px;box-shadow:var(--shadow)
+}
+[data-testid="stMetricLabel"]{color:var(--muted)!important;font-size:.72rem!important;font-weight:700;letter-spacing:.09em}
+[data-testid="stMetricValue"]{font-family:'Manrope',sans-serif;color:var(--ink);font-size:1.85rem!important;font-weight:750}
+[data-testid="stMetricDelta"]{font-size:.78rem!important}
+div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{
+ background:var(--surface);border:1px solid var(--line);border-radius:16px;
+ box-shadow:var(--shadow)
+}
+[data-baseweb="select"]>div,[data-baseweb="input"]>div,[data-baseweb="textarea"]>div{
+ background:var(--surface)!important;border:1px solid #cfd8de!important;
+ border-radius:10px!important;min-height:42px;box-shadow:0 1px 2px rgba(23,35,45,.025)
+}
+[data-baseweb="select"]>div:focus-within,[data-baseweb="input"]>div:focus-within{
+ border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(38,116,92,.12)!important
+}
 [data-baseweb="select"] input,[data-baseweb="input"] input{color:var(--ink)!important}
-.stButton>button{border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(255,255,255,.09);color:var(--ink);backdrop-filter:blur(14px);transition:background .18s ease,border-color .18s ease,transform .18s ease}
-.stButton>button:hover{background:rgba(163,230,189,.15);border-color:rgba(163,230,189,.5);color:var(--ink);transform:translateY(-1px)}
-.eyebrow{color:var(--accent);text-transform:uppercase;letter-spacing:.15em;font-size:.7rem;font-weight:700;margin-bottom:.4rem}
-.deck{color:var(--muted);font-size:1rem;max-width:850px;margin-bottom:1.2rem}
-.section-note{color:var(--muted);font-size:.84rem;margin-top:-.55rem;margin-bottom:.7rem}
-.insight{background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.16);border-left:3px solid var(--accent);border-radius:14px;padding:14px 17px;color:var(--ink);margin:.4rem 0 1rem 0;backdrop-filter:blur(16px) saturate(145%);-webkit-backdrop-filter:blur(16px) saturate(145%)}
-.insight b{color:var(--accent)} .small-label{color:var(--muted);font-size:.76rem;text-transform:uppercase;letter-spacing:.08em}
-hr{border-color:rgba(255,255,255,.13)}
-[data-testid="stDataFrame"]{border:1px solid var(--glass-line);border-radius:14px;overflow:hidden}
-[data-testid="stPlotlyChart"]{background:transparent}
-@media(prefers-reduced-transparency:reduce){[data-testid="stMetric"],div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"],[data-testid="stSidebar"]{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(24,39,33,.96)}}
-
-/* Keep Streamlit's top chrome visually integrated with the page. */
-header[data-testid="stHeader"] { background:transparent !important; }
-header[data-testid="stHeader"] [data-testid="stToolbar"] { background:transparent !important; }
-[data-testid="stDecoration"] { display:none; }
-html[data-theme="light"] {
- --ink:#20332b; --muted:rgba(32,51,43,.68);
- --glass:rgba(255,255,255,.58); --glass-line:rgba(49,93,75,.18);
- --glass-highlight:rgba(255,255,255,.9); --accent:#315D4B;
+[data-baseweb="popover"] [role="listbox"]{background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:12px!important;box-shadow:0 16px 40px rgba(23,35,45,.16)!important}
+[data-baseweb="popover"] [role="option"]{color:var(--ink)!important}
+[data-baseweb="popover"] [role="option"]:hover{background:var(--accent-soft)!important}
+.stButton>button{
+ min-height:40px;border-radius:10px;border:1px solid var(--line);
+ background:var(--surface);color:var(--ink);font-weight:600;
+ box-shadow:0 1px 2px rgba(23,35,45,.04);transition:all .16s ease
 }
-html[data-theme="light"] .stApp {
- color:var(--ink);
- background:radial-gradient(ellipse at 14% 5%,rgba(163,230,189,.28),transparent 34%),
- radial-gradient(ellipse at 88% 18%,rgba(49,93,75,.10),transparent 30%),
- linear-gradient(145deg,#edf4ef 0%,#e4eee8 48%,#f5f8f5 100%);
+.stButton>button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.stRadio [role="radiogroup"]{gap:.35rem}
+.stRadio [role="radio"]{border:1px solid transparent;border-radius:10px;padding:.48rem .85rem;background:transparent}
+.stRadio [role="radio"][aria-checked="true"]{background:var(--accent-soft);border-color:#c9e0d4}
+.stRadio [role="radio"] p{font-weight:650;color:var(--ink)}
+.eyebrow{color:var(--accent);text-transform:uppercase;letter-spacing:.16em;font-size:.68rem;font-weight:800;margin-bottom:.45rem}
+.deck{color:var(--muted);font-size:.96rem;max-width:900px;line-height:1.55;margin:.25rem 0 1.25rem}
+.section-note{color:var(--muted);font-size:.82rem;margin-top:-.45rem;margin-bottom:.7rem}
+.insight{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px 17px;color:var(--ink);margin:.55rem 0 1.1rem;box-shadow:var(--shadow)}
+.insight b{color:var(--accent)}
+hr{border-color:var(--line)}
+[data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+[data-testid="stPlotlyChart"]{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:7px 8px 2px;box-shadow:var(--shadow)}
+[data-testid="stAlert"]{border-radius:12px}
+.top-brand{display:flex;align-items:center;gap:11px;margin-bottom:1.1rem}
+.brand-mark{width:36px;height:36px;border-radius:11px;background:#173c31;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800}
+.brand-name{font-family:'Manrope',sans-serif;font-size:1.02rem;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+.brand-sub{font-size:.68rem;color:var(--muted);letter-spacing:.09em;text-transform:uppercase}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+html[data-theme="dark"] {
+ --canvas:#111a20;--surface:#19252d;--surface-soft:#202e37;--ink:#edf2f4;
+ --muted:#a3b0b8;--line:#30404a;--accent:#83c9a8;--accent-soft:#223c34;
+ --shadow:0 12px 30px rgba(0,0,0,.18),0 1px 2px rgba(0,0,0,.2)
 }
-html[data-theme="light"] h1,html[data-theme="light"] h2,html[data-theme="light"] h3,
-html[data-theme="light"] p,html[data-theme="light"] label,
-html[data-theme="light"] [data-testid="stCaptionContainer"] { color:var(--ink)!important; }
-html[data-theme="light"] [data-testid="stSidebar"] {
- background:rgba(255,255,255,.48);border-right:1px solid rgba(49,93,75,.13);
-}
-html[data-theme="light"] [data-testid="stSidebar"] * { color:#20332b!important; }
-html[data-theme="light"] [data-testid="stSidebar"] [data-baseweb="select"] * { color:#20332b!important; }
-html[data-theme="light"] [data-testid="stMetric"],
-html[data-theme="light"] div[data-testid="stVerticalBlockBorderWrapper"],
-html[data-theme="light"] div[data-testid="stExpander"] {
- background:linear-gradient(135deg,rgba(255,255,255,.78),rgba(255,255,255,.43));
- border-color:rgba(49,93,75,.16);border-top-color:rgba(255,255,255,.95);
- box-shadow:0 10px 28px rgba(34,66,49,.07),inset 0 1px 0 rgba(255,255,255,.85);
-}
-html[data-theme="light"] [data-testid="stMetricLabel"],
-html[data-theme="light"] [data-testid="stMetricValue"] { color:#20332b!important; }
-html[data-theme="light"] [data-baseweb="select"]>div,
-html[data-theme="light"] [data-baseweb="input"]>div,
-html[data-theme="light"] [data-baseweb="textarea"]>div {
- background:rgba(255,255,255,.72)!important;border-color:rgba(49,93,75,.2)!important;
-}
-html[data-theme="light"] [data-baseweb="select"] input,
-html[data-theme="light"] [data-baseweb="input"] input { color:#20332b!important; }
-html[data-theme="light"] .stButton>button {
- background:rgba(255,255,255,.64);color:#20332b;border-color:rgba(49,93,75,.2);
-}
-html[data-theme="light"] .stButton>button:hover { background:rgba(163,230,189,.35);color:#20332b; }
-html[data-theme="light"] .insight {
- background:rgba(255,255,255,.62);color:#20332b;border-color:rgba(49,93,75,.16);
- border-left-color:#315D4B;
-}
-html[data-theme="light"] .insight b,html[data-theme="light"] .eyebrow { color:#315D4B; }
-html[data-theme="light"] hr { border-color:rgba(49,93,75,.16); }
-html[data-theme="light"] [data-testid="stDataFrame"] { border-color:rgba(49,93,75,.18); }
-html[data-theme="light"] [data-testid="stAlert"] { color:#20332b; }
+html[data-theme="dark"] .stApp{background:radial-gradient(ellipse at 85% 0%,rgba(51,99,79,.16),transparent 30%),var(--canvas)}
+html[data-theme="dark"] [data-baseweb="select"]>div,html[data-theme="dark"] [data-baseweb="input"]>div,html[data-theme="dark"] [data-baseweb="textarea"]>div{background:#202d35!important;border-color:#3a4a54!important}
+html[data-theme="dark"] [data-baseweb="select"] input,html[data-theme="dark"] [data-baseweb="input"] input{color:var(--ink)!important}
+html[data-theme="dark"] [data-baseweb="popover"] [role="listbox"]{background:#202d35!important;border-color:#3a4a54!important}
+html[data-theme="dark"] [data-baseweb="popover"] [role="option"]{color:var(--ink)!important}
+html[data-theme="dark"] [data-baseweb="popover"] [role="option"]:hover{background:#29483b!important}
+html[data-theme="dark"] .stRadio [role="radio"][aria-checked="true"]{background:#29483b;border-color:#426b58}
+html[data-theme="dark"] .stRadio [role="radio"] p{color:var(--ink)}
+html[data-theme="dark"] .insight{background:var(--surface);color:var(--ink)}
+html[data-theme="dark"] [data-testid="stSidebar"]{background:var(--surface);border-color:var(--line)}
+html[data-theme="dark"] [data-testid="stSidebar"] *{color:var(--ink)}
 </style>
 """, unsafe_allow_html=True)
 
-_theme_base = (st.get_option("theme.base") or "dark").lower()
+_theme_base = (st.get_option("theme.base") or "light").lower()
 _is_light = _theme_base == "light"
 PLOT = dict(template="plotly_white" if _is_light else "plotly_dark",
             paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(family="DM Sans", color="#20332b" if _is_light else "rgba(243,247,245,.78)", size=12),
-            margin=dict(l=12,r=12,t=38,b=12),
-            hoverlabel=dict(bgcolor="#ffffff" if _is_light else "#172722",
-                            font_color="#20332b" if _is_light else "#f3f7f5"),
-            xaxis=dict(gridcolor="rgba(49,93,75,.12)" if _is_light else "rgba(255,255,255,.09)",
-                       zerolinecolor="rgba(49,93,75,.16)" if _is_light else "rgba(255,255,255,.12)"),
-            yaxis=dict(gridcolor="rgba(49,93,75,.12)" if _is_light else "rgba(255,255,255,.09)",
-                       zerolinecolor="rgba(49,93,75,.16)" if _is_light else "rgba(255,255,255,.12)"))
-ACCENT, TEAL, INK, MUTED = ("#315D4B", "#6FAF91", "#20332b", "rgba(32,51,43,.68)") if _is_light else ("#A3E6BD", "#6FAF91", "#F3F7F5", "rgba(232,242,237,.68)")
+            font=dict(family="DM Sans", color="#65727e" if _is_light else "#a3b0b8", size=12),
+            margin=dict(l=16,r=16,t=42,b=16),
+            hoverlabel=dict(bgcolor="#ffffff" if _is_light else "#202e37",
+                            font_color="#17232d" if _is_light else "#edf2f4"),
+            xaxis=dict(gridcolor="#edf0f2" if _is_light else "#30404a",
+                       zerolinecolor="#dfe5e9" if _is_light else "#40515b",
+                       linecolor="#dfe5e9" if _is_light else "#40515b"),
+            yaxis=dict(gridcolor="#edf0f2" if _is_light else "#30404a",
+                       zerolinecolor="#dfe5e9" if _is_light else "#40515b",
+                       linecolor="#dfe5e9" if _is_light else "#40515b"))
+ACCENT, TEAL, INK, MUTED = ("#26745c", "#79a994", "#17232d", "#65727e") if _is_light else ("#83c9a8", "#6da88d", "#edf2f4", "#a3b0b8")
 
 @st.cache_data(ttl=300, show_spinner=False)
 def query(sql, params=None):
@@ -161,19 +159,22 @@ if not DATABASE_PATH.exists():
             st.error(f"Could not install the prebuilt database: {exc}")
             st.stop()
 
-# Global controls and only three primary destinations.
-with st.sidebar:
-    st.markdown("## 🏏 IPL INTELLIGENCE")
-    st.caption("A ball-by-ball view of the tournament")
-    page = st.radio("EXPLORE", ["Overview", "Team Analysis", "Player Analysis"], label_visibility="collapsed")
-    st.divider()
+# Product navigation and global filter bar.
+st.markdown("""
+<div class="top-brand">
+  <div class="brand-mark">🏏</div>
+  <div><div class="brand-name">IPL Intelligence</div><div class="brand-sub">Tournament & player analytics</div></div>
+</div>
+""", unsafe_allow_html=True)
+nav_col, season_col, refresh_col = st.columns([2.3, 1.15, .85], vertical_alignment="bottom")
+with nav_col:
+    page = st.radio("WORKSPACE", ["Overview", "Team Analysis", "Player Analysis"],
+                    horizontal=True, label_visibility="collapsed")
+with season_col:
     seasons = query("SELECT DISTINCT season FROM matches WHERE season IS NOT NULL ORDER BY TRY_CAST(season AS INTEGER) DESC").season.astype(str).tolist()
-    season = st.selectbox("SEASON", ["All seasons"] + seasons)
-    st.divider()
-    st.markdown("**DATASET**")
-    meta = query("SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues FROM matches").iloc[0]
-    st.caption(f"{fmt_int(meta.matches)} matches · {fmt_int(meta.seasons)} seasons")
-    if st.button("↻ Refresh source data", use_container_width=True):
+    season = st.selectbox("SEASON", ["All seasons"] + seasons, label_visibility="visible")
+with refresh_col:
+    if st.button("Refresh data", use_container_width=True):
         with st.spinner("Checking Cricsheet for changes..."):
             try:
                 result = refresh_database(force_download=True)
@@ -182,6 +183,9 @@ with st.sidebar:
                 st.rerun()
             except Exception as exc:
                 st.error(f"Refresh failed: {exc}")
+meta = query("SELECT COUNT(*) matches, COUNT(DISTINCT season) seasons, COUNT(DISTINCT venue) venues FROM matches").iloc[0]
+st.caption(f"DATA COVERAGE  ·  {fmt_int(meta.matches)} matches  ·  {fmt_int(meta.seasons)} seasons  ·  {fmt_int(meta.venues)} venues")
+st.divider()
 
 season_clause, season_args = season_filter_sql(season)
 
@@ -200,6 +204,7 @@ def page_header(kicker, title, deck):
     st.markdown(f"<div class='eyebrow'>{kicker}</div>", unsafe_allow_html=True)
     st.title(title)
     st.markdown(f"<div class='deck'>{deck}</div>", unsafe_allow_html=True)
+    st.markdown("<hr style='margin:.8rem 0 1.2rem;border:0;border-top:1px solid var(--line)'>", unsafe_allow_html=True)
 
 if page == "Overview":
     page_header("TOURNAMENT VIEW", "IPL, in perspective.", "A tournament-wide read of scoring, results and the teams shaping each season.")

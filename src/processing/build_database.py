@@ -4,7 +4,7 @@ import duckdb
 from src.paths import RAW_DATABASE_PATH, PROCESSED_DATABASE_PATH
 from src.processing.cleaning import standardize_match_seasons
 
-PROCESSING_VERSION = "1"
+PROCESSING_VERSION = "2"
 
 
 def _quote_identifier(value):
@@ -33,6 +33,32 @@ def build_processed_database(raw_path=RAW_DATABASE_PATH, processed_path=PROCESSE
         """).fetchall()]
         if "ingestion_manifest" not in table_names:
             raise RuntimeError("Raw database has no ingestion_manifest; run raw ingestion first.")
+
+        # Detect source schema drift. A changed raw schema forces a clean processed rebuild.
+        if not rebuild:
+            for table in table_names:
+                raw_columns = [r[0] for r in con.execute(
+                    "SELECT column_name FROM duckdb_columns() "
+                    f"WHERE database_name='raw' AND schema_name='main' "
+                    f"AND table_name={_sql_string(table)} ORDER BY column_index"
+                ).fetchall()]
+                processed_exists = con.execute(
+                    "SELECT COUNT(*) FROM information_schema.tables "
+                    "WHERE table_schema='main' AND table_name=?", [table]
+                ).fetchone()[0]
+                if not processed_exists:
+                    rebuild = True
+                    break
+                processed_columns = [r[0] for r in con.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema='main' AND table_name=? ORDER BY ordinal_position",
+                    [table],
+                ).fetchall()]
+                expected_columns = raw_columns + (["source_season"] if table == "matches" and "source_season" not in raw_columns else [])
+                if processed_columns != expected_columns:
+                    rebuild = True
+                    break
+
         if rebuild:
             for name, kind in con.execute("""
                 SELECT table_name, table_type FROM information_schema.tables

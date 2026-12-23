@@ -35,7 +35,7 @@ Both applications must use the same governed, validated data and shared metric d
 - Treat notebook findings as exploratory until validated.
 - Move stable, repeatable transformations into tested production pipeline modules only after their rules are agreed and validated.
 - Keep data stages conceptually separate: raw, staging, cleaned, and curated.
-- Do not commit datasets, credentials, tokens, database files, or other generated data artifacts unless explicitly requested.
+- Project datasets, database artifacts, notebook outputs, and other materials required to inspect or reproduce the work should be included in GitHub as part of the project, subject to documented licensing, provider terms, privacy, and repository-size constraints. Do not silently leave required project artifacts only on a local machine.
 
 ## 6. Application boundaries
 - Streamlit-specific pages, UI components, assets, and app services belong under `apps/streamlit/`.
@@ -78,10 +78,18 @@ Both applications must use the same governed, validated data and shared metric d
 - Keep the repository organized so a person who clones or downloads it can understand the project structure, setup, data provenance, and how to reproduce the work.
 - Include data source attribution, licensing/usage notes, and download or setup instructions where applicable.
 - If a required artifact cannot be committed because of size, licensing, provider terms, or another technical restriction, explain the limitation and document a reproducible way to obtain or generate it. Do not silently omit it.
-- Never publish secrets or private credentials, including API keys, passwords, access tokens, private keys, or personal data that should not be public. Use environment variables and safe example templates such as `.env.example`.
+- The current project is intended to read from a publicly accessible cricket data API; no API key, password, or access token is currently expected. Do not invent credential requirements or add credential-handling complexity without verifying that the selected API actually requires it. If that changes, explain the requirement and obtain approval before changing the project. Never publish any private credential if one is introduced later.
 - Before uploading third-party datasets or provider responses, check applicable licensing, API terms, redistribution rights, privacy requirements, and repository size constraints. Public reproducibility does not override those restrictions.
 
 ## 12. User authorization and evolving rules
 - Do not make changes the user has not explicitly requested or approved. Do not expand the scope, refactor unrelated areas, rename or delete files, or add extra features without permission.
 - The user may add or revise project rules over time. When the user explicitly gives a new project-wide rule, update this `AGENTS.md` while preserving existing rules unless the user instructs otherwise.
 - Treat the latest approved `AGENTS.md` on GitHub `main` as the governing project instruction set.
+
+## 13. GitHub-to-laptop synchronization
+- GitHub `main` is the authoritative source of truth. The local laptop copy must be made to match the verified GitHub `main` state when the user asks to pull/synchronize.
+- When the user asks to pull the latest project from GitHub, provide one single command that fetches `origin/main`, hard-resets the current local branch to it, and removes local untracked and ignored files so the working tree matches GitHub:
+  `git fetch origin && git reset --hard origin/main && git clean -ffdx`
+- This synchronization command is intentionally destructive: it discards local tracked changes and deletes untracked and ignored files. Make that consequence clear before asking the user to run it; do not substitute a normal `git pull` that can leave the laptop different from GitHub.
+- Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result. GitHub-side changes alone never update the local copy.
+- If the repository's default branch or remote name is verified to differ from `main` or `origin`, adapt the command to the verified values rather than guessing.

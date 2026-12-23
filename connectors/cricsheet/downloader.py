@@ -1,6 +1,7 @@
 """Download and preserve the complete Cricsheet IPL JSON archive."""
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import shutil
@@ -151,6 +152,121 @@ def download_ipl_archive(
         temporary_extraction.replace(extracted_path)
         temporary_archive.replace(archive_path)
         temporary_manifest.replace(manifest_path)
+    return {**manifest, "status": "downloaded"}
+
+
+CRICSHEET_REGISTER_FILES = {
+    "people.csv": "https://cricsheet.org/register/people.csv",
+    "names.csv": "https://cricsheet.org/register/names.csv",
+    "venues.csv": "https://cricsheet.org/register/venues.csv",
+    "venue_names.csv": "https://cricsheet.org/register/venue_names.csv",
+}
+
+REGISTER_REQUIRED_COLUMNS = {
+    "people.csv": {"identifier", "name", "unique_name"},
+    "names.csv": {"identifier", "name"},
+    "venues.csv": {"identifier", "name", "unique_name"},
+    "venue_names.csv": {"identifier", "name"},
+}
+
+
+def _validate_register_csv(path: Path, filename: str) -> int:
+    """Validate a Cricsheet Register CSV and return its data-row count."""
+    with path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+        reader = csv.DictReader(csv_file)
+        headers = set(reader.fieldnames or [])
+        missing_columns = REGISTER_REQUIRED_COLUMNS[filename] - headers
+        if missing_columns:
+            raise ValueError(
+                f"{filename} is missing required columns: {sorted(missing_columns)}"
+            )
+        return sum(1 for _ in reader)
+
+
+def download_register_data(
+    data_root: Path | str = DEFAULT_DATA_ROOT,
+    *,
+    force: bool = False,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Download or reuse Cricsheet's people and venue reference-register CSVs.
+
+    The four original CSV files are preserved under data/raw/register/. A local
+    manifest and per-file SHA-256 checksums prevent unnecessary downloads.
+    """
+    root = Path(data_root)
+    root.mkdir(parents=True, exist_ok=True)
+    register_directory = root / "register"
+    manifest_path = root / "register_manifest.json"
+
+    if (
+        not force
+        and manifest_path.is_file()
+        and register_directory.is_dir()
+    ):
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if manifest.get("source") == "Cricsheet Register":
+                file_records = manifest.get("files", {})
+                valid_cache = True
+                for filename in CRICSHEET_REGISTER_FILES:
+                    local_file = register_directory / filename
+                    record = file_records.get(filename, {})
+                    if (
+                        not local_file.is_file()
+                        or _sha256_file(local_file) != record.get("sha256")
+                    ):
+                        valid_cache = False
+                        break
+                if valid_cache:
+                    return {**manifest, "status": "already_downloaded"}
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
+
+    with tempfile.TemporaryDirectory(
+        prefix="cricsheet_register_",
+        dir=root,
+    ) as temporary_name:
+        temporary_root = Path(temporary_name)
+        file_records: dict[str, Any] = {}
+
+        # Download and validate all four files before replacing the local cache.
+        for filename, source_url in CRICSHEET_REGISTER_FILES.items():
+            temporary_file = temporary_root / filename
+            request = urllib.request.Request(
+                source_url,
+                headers={"User-Agent": "IPL-Data-Analytics/1.0"},
+            )
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                with temporary_file.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+
+            row_count = _validate_register_csv(temporary_file, filename)
+            file_records[filename] = {
+                "source_url": source_url,
+                "sha256": _sha256_file(temporary_file),
+                "size_bytes": temporary_file.stat().st_size,
+                "row_count": row_count,
+            }
+
+        register_directory.mkdir(parents=True, exist_ok=True)
+        for filename in CRICSHEET_REGISTER_FILES:
+            (temporary_root / filename).replace(register_directory / filename)
+
+    manifest: dict[str, Any] = {
+        "source": "Cricsheet Register",
+        "downloaded_at_utc": datetime.now(timezone.utc).isoformat(),
+        "directory": register_directory.name,
+        "files": file_records,
+        "preservation_policy": (
+            "All four original Cricsheet Register CSV files are retained unchanged. "
+            "Every source column is preserved when the files are loaded into DuckDB."
+        ),
+    }
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     return {**manifest, "status": "downloaded"}
 
 

@@ -1,6 +1,7 @@
 """Tests for complete, lossless Cricsheet extraction into raw DuckDB tables."""
 from __future__ import annotations
 
+import csv
 import json
 import tempfile
 import unittest
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import duckdb
 
-from pipelines.ingestion.ingest import load_raw_matches
+from pipelines.ingestion.ingest import load_cricsheet_registers, load_raw_matches
 
 
 class RawDuckDBIngestionTests(unittest.TestCase):
@@ -335,6 +336,96 @@ class RawDuckDBIngestionTests(unittest.TestCase):
             finally:
                 connection.close()
 
+
+
+    def test_loads_all_cricsheet_register_files_and_reuses_them(self) -> None:
+        """Preserve people, alternate names, venues, and venue-name register data."""
+        with tempfile.TemporaryDirectory() as temp_name:
+            root = Path(temp_name)
+            register_directory = root / "register"
+            register_directory.mkdir()
+
+            register_rows = {
+                "people.csv": (
+                    ["identifier", "name", "unique_name", "key_bcci", "key_cricinfo"],
+                    [
+                        ["aaaaaaaa", "Player A", "Player A", "101", "1001"],
+                        ["bbbbbbbb", "Official A", "Official A", "", "2002"],
+                    ],
+                ),
+                "names.csv": (
+                    ["identifier", "name"],
+                    [["aaaaaaaa", "P A"]],
+                ),
+                "venues.csv": (
+                    ["identifier", "name", "unique_name", "key_cricinfo"],
+                    [["cccccccc", "Wankhede Stadium", "Wankhede Stadium, Mumbai", "1234"]],
+                ),
+                "venue_names.csv": (
+                    ["identifier", "name"],
+                    [["cccccccc", "Wankhede"]],
+                ),
+            }
+
+            for filename, (headers, rows) in register_rows.items():
+                with (register_directory / filename).open(
+                    "w",
+                    encoding="utf-8",
+                    newline="",
+                ) as csv_file:
+                    writer = csv.writer(csv_file)
+                    writer.writerow(headers)
+                    writer.writerows(rows)
+
+            first_run = load_cricsheet_registers(root)
+            self.assertEqual(first_run["register_files"], 4)
+            self.assertEqual(first_run["loaded"], 4)
+            self.assertEqual(first_run["unchanged"], 0)
+            self.assertEqual(
+                first_run["table_counts"]["raw_cricsheet_people_registry"],
+                2,
+            )
+            self.assertEqual(
+                first_run["table_counts"]["raw_cricsheet_person_name_variants"],
+                1,
+            )
+            self.assertEqual(
+                first_run["table_counts"]["raw_cricsheet_venue_registry"],
+                1,
+            )
+            self.assertEqual(
+                first_run["table_counts"]["raw_cricsheet_venue_name_variants"],
+                1,
+            )
+            self.assertEqual(first_run["table_counts"]["raw_register_state"], 4)
+
+            connection = duckdb.connect(
+                str(root / "raw_ipl.duckdb"),
+                read_only=True,
+            )
+            try:
+                external_ids = connection.execute(
+                    """
+                    SELECT external_ids_json
+                    FROM raw_cricsheet_people_registry
+                    WHERE identifier = 'aaaaaaaa'
+                    """
+                ).fetchone()[0]
+                self.assertEqual(
+                    json.loads(external_ids),
+                    {"key_bcci": "101", "key_cricinfo": "1001"},
+                )
+            finally:
+                connection.close()
+
+            second_run = load_cricsheet_registers(root)
+            self.assertEqual(second_run["loaded"], 0)
+            self.assertEqual(second_run["updated"], 0)
+            self.assertEqual(second_run["unchanged"], 4)
+            self.assertEqual(
+                second_run["table_counts"]["raw_cricsheet_people_registry"],
+                2,
+            )
 
 if __name__ == "__main__":
     unittest.main()

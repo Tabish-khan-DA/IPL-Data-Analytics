@@ -15,14 +15,10 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
-# Local data and database artifacts
+# Local data and generated database artifacts
 data/raw/*
-data/staging/*
-data/cleaned/*
 data/curated/*
 !data/raw/.gitkeep
-!data/staging/.gitkeep
-!data/cleaned/.gitkeep
 !data/curated/.gitkeep
 *.duckdb
 *.duckdb.wal

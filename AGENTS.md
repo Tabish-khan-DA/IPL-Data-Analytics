@@ -61,3 +61,27 @@ Both applications must use the same governed, validated data and shared metric d
 - Do not invent datasets, API capabilities, cleaning rules, or analytical results.
 - Do not add production code merely to populate the initial folder structure.
 - Keep this file current when project-wide non-negotiable rules change.
+
+## 10. Mandatory code and notebook documentation rules
+- Whenever code is written or modified, include meaningful comments that explain its purpose, important logic, assumptions, and non-obvious decisions.
+- Add docstrings to public modules, classes, and functions.
+- Do not add meaningless comments that simply restate individual lines; comments must help another person understand and maintain the project.
+- Every notebook must use Markdown cells to explain its objective, context, workflow, key steps, findings, and conclusions.
+- Notebook code cells must include meaningful comments explaining important operations, cleaning choices, assumptions, and transformations.
+- A notebook must be understandable to someone who downloads the repository without needing a separate verbal explanation.
+- Keep notebook outputs and execution state suitable for a clear, reproducible project review.
+
+## 11. GitHub completeness and public reproducibility
+- The GitHub repository is the complete, public-facing project record and the single source of truth.
+- Commit all project materials needed for another person to inspect, understand, reproduce, and run the project: source code, notebooks, Markdown documentation, configuration templates, tests, SQL, scripts, Tableau workbooks/data-source assets where shareable, and datasets or sample data used by the project where licensing and size permit.
+- Do not leave essential project work only on a local machine. When project work is completed and approved, include the relevant deliverables in GitHub.
+- Keep the repository organized so a person who clones or downloads it can understand the project structure, setup, data provenance, and how to reproduce the work.
+- Include data source attribution, licensing/usage notes, and download or setup instructions where applicable.
+- If a required artifact cannot be committed because of size, licensing, provider terms, or another technical restriction, explain the limitation and document a reproducible way to obtain or generate it. Do not silently omit it.
+- Never publish secrets or private credentials, including API keys, passwords, access tokens, private keys, or personal data that should not be public. Use environment variables and safe example templates such as `.env.example`.
+- Before uploading third-party datasets or provider responses, check applicable licensing, API terms, redistribution rights, privacy requirements, and repository size constraints. Public reproducibility does not override those restrictions.
+
+## 12. User authorization and evolving rules
+- Do not make changes the user has not explicitly requested or approved. Do not expand the scope, refactor unrelated areas, rename or delete files, or add extra features without permission.
+- The user may add or revise project rules over time. When the user explicitly gives a new project-wide rule, update this `AGENTS.md` while preserving existing rules unless the user instructs otherwise.
+- Treat the latest approved `AGENTS.md` on GitHub `main` as the governing project instruction set.

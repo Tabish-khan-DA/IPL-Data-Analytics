@@ -395,3 +395,70 @@ A change is not complete merely because the code runs once. Before calling it co
 ## 13. Working rule for applying these standards
 
 Use professional best practices as a quality bar, not as an excuse to over-engineer. If a best practice conflicts with the user's explicit project decision, explain the trade-off and ask before changing the decision. Do not silently impose a new architecture.
+
+
+# NON-NEGOTIABLE WORKING RULES — TAKE PRECEDENCE OVER ALL OLDER SECTIONS
+
+These rules are mandatory. If any older instruction in this file conflicts with this section, this section wins.
+
+## GitHub is the single source of truth
+
+1. The GitHub repository `Tabish-khan-DA/IPL-Data-Analytics`, branch `main`, is the authoritative source for all project source code, configuration, documentation, tests, and project structure.
+2. The user's laptop is an inspection and execution environment only. The user does not want to edit project source files manually on the laptop.
+3. The assistant must make requested source-code, documentation, configuration, and structural changes directly in GitHub using the connected GitHub tools. Do not ask the user to manually create, edit, copy, or patch project files locally.
+4. The normal workflow is: inspect the current GitHub state → make the requested change on GitHub `main` → verify the resulting GitHub files/commit → give the user the exact `git pull` and any required run/test command → the user pulls and inspects/runs locally → the user reports results → continue with the next requested change.
+5. Never tell the user to push local source changes as part of the normal workflow. Never treat the laptop copy as the source of truth.
+6. Do not make unrequested GitHub changes. Do not change branch strategy, introduce branches/stashes/backups, or add Git ceremony unless the user explicitly asks.
+7. Before every GitHub change, inspect the current file/tree and relevant dependencies on `main`. After every change, verify the new file content and commit result. Report precisely what changed.
+8. Never claim that a GitHub change has also changed the user's local files. The user must pull to receive GitHub changes.
+9. Do not ask the user to repeat project paths, repository details, architecture decisions, or workflow rules already recorded here or available in the conversation.
+
+## User's laptop workflow
+
+1. The user pulls the GitHub changes onto the laptop and inspects/runs them.
+2. Give only the commands needed for the immediate task. Keep commands short, ordered, and copy-paste ready.
+3. Do not ask the user to edit code locally. If a correction is needed, make it in GitHub.
+4. Do not recommend destructive local Git commands or deletion of local data unless the user explicitly requests it and the exact impact has been explained and approved.
+5. Do not assume a local command succeeded. Wait for and inspect the user's actual output.
+
+## Project reset and retained scope
+
+The user has explicitly decided to restart the IPL analytics implementation.
+
+Retain:
+- The existing maintainable project architecture and folder responsibilities.
+- The existing Streamlit interface's visual design, layout, navigation, and reusable UI components, as explicitly selected by the user.
+- The established file/folder locations and centralised path configuration, unless the user approves a change.
+- The system-design quality of the repository: modularity, separation of concerns, maintainability, testability, documentation, and clear data lineage.
+
+Remove or retire old implementation/data work when performing the reset:
+- Old Cricsheet ingestion and download logic.
+- Old source/API-specific ingestion and transformation code.
+- Old raw/processed databases and derived datasets from the previous implementation.
+- Old cleaning, feature engineering, and analysis outputs that belong to the previous implementation.
+- Old pipelines and tests that are coupled to the retired data source.
+
+Do not delete the retained Streamlit UI, its styling, shared components, or the agreed folder architecture. Do not start destructive repository-wide deletion until the exact retained Streamlit interface files have been identified and the proposed deletion set has been checked against this rule.
+
+## New authoritative cricket data source
+
+1. The project will use the Sportradar Cricket API as its new external cricket data provider.
+2. Cricsheet and any previously used cricket data API/source are retired for the new implementation unless the user explicitly reauthorises them.
+3. Do not invent Sportradar endpoints, response fields, coverage, historical availability, rate limits, or subscription entitlements. Verify these against the user's actual Sportradar product documentation and account access before implementation.
+4. Keep API credentials out of Git. Read secrets from environment variables or local secret configuration; document the required variable names without exposing values.
+5. Preserve the provider's complete available response payloads in the raw ingestion layer before creating curated analytical tables. Do not prematurely flatten responses or omit fields. Store request/response metadata and source identifiers needed for lineage, subject to provider terms and practical storage constraints.
+6. Before ingestion, document the endpoints, competitions/seasons, match coverage, fields, pagination, rate limits, update cadence, and historical availability that the user's Sportradar subscription actually supports.
+7. Never describe the new dataset as complete until completeness has been tested against the competitions, seasons, endpoints, and coverage actually available to the account.
+8. Keep raw provider data immutable. Cleaning and analytical transformations must create separate derived layers and must be documented.
+
+## Mandatory comments, documentation, and validation
+
+1. Every new or modified source file must include appropriate module-level documentation explaining its responsibility.
+2. Every reusable function and class must have a useful docstring describing purpose, parameters, return values, side effects, and relevant exceptions.
+3. Add comments for non-obvious logic, API quirks, data assumptions, edge cases, transformations, and design decisions. Comments must explain why, not merely restate the code.
+4. Document every ingestion endpoint and its response structure; document every persisted table and important column in a data dictionary/schema reference.
+5. Maintain architecture documentation, data-flow/lineage documentation, setup instructions, environment-variable instructions, and exact run commands.
+6. Update documentation in the same GitHub change as the implementation it describes.
+7. Add tests for ingestion, parsing, validation, transformations, database writes, and failure cases as those components are introduced.
+8. Never claim a feature, test, ingestion run, or dataset is complete unless the relevant command/output or verification supports that claim.
+9. At each stage, report what was implemented, what was verified, what remains unverified, and the exact command the user should run after pulling.

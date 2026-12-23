@@ -24,9 +24,12 @@ Both applications must use the same governed, validated data and shared metric d
 - Keep provider-specific code behind the connector boundary.
 
 ## 4. Data provider
-- Sportradar Cricket API is the selected provider.
-- Do not reintroduce Cricsheet ingestion or legacy Cricsheet-specific code.
-- Before implementation, verify the available Sportradar endpoints, subscription entitlements, coverage, limits, and response schemas. Never assume access to an endpoint or competition.
+- Cricsheet is the selected source for IPL match data.
+- Use Cricsheet's official IPL JSON archive: https://cricsheet.org/downloads/ipl_json.zip.
+- Preserve the original ZIP archive and every file included in it. Do not filter or discard source fields, nested objects, arrays, optional attributes, or source metadata.
+- Validate downloaded files without rewriting or reducing the source JSON. Any later analytical tables must be derived without losing the original source files.
+- Retain Cricsheet attribution and licence notices. Check current licence terms before redistributing data or derived databases.
+- Do not reintroduce Sportradar integration unless the user explicitly changes the provider decision.
 
 ## 5. Data workflow and notebooks
 - Keep exactly one top-level `notebooks/` folder. Do not create subfolders inside it unless explicitly requested.

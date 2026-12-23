@@ -1,0 +1,63 @@
+# AGENTS.md — IPL Data Analytics
+
+## 1. Project purpose
+Build one maintainable IPL cricket analytics platform with two independent end-user applications:
+- Streamlit: interactive analytical application.
+- Tableau: business-intelligence dashboards and workbooks.
+
+Both applications must use the same governed, validated data and shared metric definitions.
+
+## 2. Non-negotiable repository workflow
+- GitHub repository `Tabish-khan-DA/IPL-Data-Analytics`, branch `main`, is the single source of truth.
+- Inspect the current GitHub state before every change.
+- Make requested repository changes directly on GitHub `main`; do not claim that GitHub changes update a local clone.
+- Never make unrequested changes, delete user work, or perform destructive operations without explicit instruction.
+- After each implementation, verify the resulting branch head and repository tree before reporting completion.
+- Give exact pull, run, and test instructions only after verifying the committed state.
+
+## 3. Architecture principles
+- Keep responsibilities separate and modules cohesive.
+- Streamlit and Tableau are separate applications; neither should own shared business logic.
+- Put reusable ingestion, transformation, data-access, and analytical logic in shared platform modules.
+- Avoid duplicated KPI definitions. Maintain shared, documented metric definitions.
+- Prefer simple, maintainable architecture over premature abstraction or unnecessary services.
+- Keep provider-specific code behind the connector boundary.
+
+## 4. Data provider
+- Sportradar Cricket API is the selected provider.
+- Do not reintroduce Cricsheet ingestion or legacy Cricsheet-specific code.
+- Before implementation, verify the available Sportradar endpoints, subscription entitlements, coverage, limits, and response schemas. Never assume access to an endpoint or competition.
+
+## 5. Data workflow and notebooks
+- Keep exactly one top-level `notebooks/` folder. Do not create subfolders inside it unless explicitly requested.
+- Notebooks are the user's workspace for exploration, data profiling, cleaning, validation, feature engineering, and analysis.
+- Do not decide or silently apply data-cleaning rules without inspecting the actual data and documenting the rationale.
+- Treat notebook findings as exploratory until validated.
+- Move stable, repeatable transformations into tested production pipeline modules only after their rules are agreed and validated.
+- Keep data stages conceptually separate: raw, staging, cleaned, and curated.
+- Do not commit datasets, credentials, tokens, database files, or other generated data artifacts unless explicitly requested.
+
+## 6. Application boundaries
+- Streamlit-specific pages, UI components, assets, and app services belong under `apps/streamlit/`.
+- Tableau workbooks, published data-source assets, dashboards, documentation, and deployment material belong under `apps/tableau/`.
+- Keep shared calculations and semantic definitions outside both application folders.
+
+## 7. Code quality
+- Use clear names, small focused modules, and explicit interfaces.
+- Add useful comments for non-obvious logic and docstrings for public modules, classes, and functions.
+- Avoid comments that merely repeat the code.
+- Keep configuration separate from source code.
+- Read secrets from environment variables; never hard-code credentials.
+- Add automated tests for important transformations, data contracts, database behavior, and shared metrics.
+
+## 8. Documentation
+- Update README and relevant docs when architecture, setup, data contracts, or behavior changes.
+- Record important architectural choices and their rationale under `docs/decisions/`.
+- Document source fields, types, quality expectations, and transformation rules.
+- Clearly distinguish verified behavior from assumptions and pending decisions.
+
+## 9. Change discipline
+- Implement only the scope explicitly approved by the user.
+- Do not invent datasets, API capabilities, cleaning rules, or analytical results.
+- Do not add production code merely to populate the initial folder structure.
+- Keep this file current when project-wide non-negotiable rules change.

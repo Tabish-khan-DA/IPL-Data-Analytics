@@ -1,0 +1,36 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local data and database artifacts
+data/raw/*
+data/staging/*
+data/cleaned/*
+data/curated/*
+!data/raw/.gitkeep
+!data/staging/.gitkeep
+!data/cleaned/.gitkeep
+!data/curated/.gitkeep
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.db
+
+# Logs and generated output
+logs/
+*.log
+.DS_Store
+Thumbs.db

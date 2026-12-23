@@ -42,14 +42,17 @@ def render() -> None:
 
     total_matches = len(matches)
     seasons = matches["season"].nunique()
-    teams = pd.unique(matches[["team_1", "team_2"]].values.ravel("K"))
+    team_count = pd.concat(
+        [matches["team_1"], matches["team_2"]],
+        ignore_index=True,
+    ).nunique(dropna=True)
     venues = matches["venue"].nunique()
     decided_matches = matches["match_winner"].notna().sum()
 
     metrics = st.columns(4)
     metrics[0].metric("Matches", f"{total_matches:,}")
     metrics[1].metric("Seasons", f"{seasons:,}")
-    metrics[2].metric("Franchises", f"{len(teams):,}")
+    metrics[2].metric("Franchises", f"{team_count:,}")
     metrics[3].metric("Venues", f"{venues:,}")
 
     st.divider()

@@ -1,6 +1,0 @@
-"""Backward-compatible project configuration imports."""
-from src.paths import (
-    PROJECT_ROOT, DATA_DIR, RAW_DIR, DATABASE_DIR, DATABASE_PATH,
-    RAW_DATABASE_PATH, PROCESSED_DIR, PROCESSED_DATABASE_PATH,
-    NOTEBOOKS_DIR, REPORTS_DIR, TESTS_DIR, CRICSHEET_URL,
-)

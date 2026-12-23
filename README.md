@@ -16,7 +16,7 @@ Both applications consume the same curated data and shared analytical definition
 | `apps/tableau/` | Tableau workbooks, data sources, dashboards, and deployment material. |
 | `connectors/cricsheet/` | Cricsheet archive download and source preservation. |
 | `pipelines/ingestion/` | Download orchestration and raw DuckDB ingestion. |
-| `data/raw/` | Untouched Cricsheet source files and `raw_ipl.duckdb`. |
+| `data/raw/` | Cricsheet IPL JSON archive, extracted source files, four reference-register CSVs, manifests, and `raw_ipl.duckdb`. |
 | `data/curated/` | Notebook-produced `curated_ipl.duckdb` for applications. |
 | `database/` | Database connections, schemas, migrations, and queries. |
 | `analytics/` | Shared metrics, calculations, and semantic definitions. |
@@ -33,6 +33,7 @@ Cricsheet IPL JSON archive
           v
       data/raw/
       - Original ZIP and every extracted archive member
+      - Cricsheet Register CSVs: people, names, venues, venue_names
       - raw_ipl.duckdb
           - raw_matches: complete original JSON document per match
           - raw_match_*: match metadata, dates, teams, players,
@@ -42,6 +43,8 @@ Cricsheet IPL JSON archive
           - raw_overs and raw_deliveries
           - raw_delivery_*: extras, reviews, and replacements
           - raw_wickets and raw_wicket_fielders
+          - raw_cricsheet_people_registry and person-name variants
+          - raw_cricsheet_venue_registry and venue-name variants
           |
           | Inspect and clean one source table at a time in notebooks
           v
@@ -64,6 +67,12 @@ Parent records retain their complete JSON section (for example, `info_json`, `in
 
 The `raw_ingestion_state` table records the source checksum and extraction schema version. This allows an existing JSON-only raw database to be backfilled into the source-section tables without downloading the archive again, when the local archive cache is valid.
 
+### Cricsheet reference registers
+
+In addition to the IPL JSON archive, Cricsheet publishes a separate Register containing four CSV files: \`people.csv\`, \`names.csv\`, \`venues.csv\`, and \`venue_names.csv\`. The people register contains Cricsheet IDs and external identifiers for players and officials; the names file contains alternate person names; the venue register contains venue identifiers; and the venue-names file contains alternate venue names.
+
+The four original CSVs are preserved under \`data/raw/register/\`. Their rows are loaded into \`raw_cricsheet_people_registry\`, \`raw_cricsheet_person_name_variants\`, \`raw_cricsheet_venue_registry\`, and \`raw_cricsheet_venue_name_variants\`. Full source rows are retained as JSON so added register columns are not discarded. The register covers Cricsheet's wider people and venue reference data, not only IPL participants; use Cricsheet identifiers from match JSON to join the relevant records.
+
 ### Curated data
 
 Notebook work reads the raw database, inspects one table at a time, and applies documented cleaning and validation decisions. Approved analysis-ready tables are written to `data/curated/curated_ipl.duckdb`. Streamlit and Tableau read from the curated database, not directly from the original JSON files.
@@ -82,9 +91,9 @@ Run from the repository root:
 python -m pipelines.ingestion.ingest
 ```
 
-The command reuses a valid local Cricsheet archive cache. If the cache is missing or invalid, it downloads and validates the archive. It then creates or updates `data/raw/raw_ipl.duckdb`.
+The command reuses valid local caches for both the Cricsheet IPL JSON archive and the four Cricsheet Register CSVs. If either cache is missing or invalid, it downloads and validates only the affected source files. It then creates or updates `data/raw/raw_ipl.duckdb`.
 
-On the first run, source match documents and all available source sections are loaded. On later runs, unchanged JSON files are skipped. New files are inserted, changed source revisions are updated, and an older JSON-only raw database is backfilled into the `raw_*` tables once. The loader does not clean, filter, or remove fields from source records.
+On the first run, source match documents, all available JSON sections, and the Cricsheet reference registers are loaded. On later runs, unchanged files are skipped. New match files are inserted, changed source revisions are updated, changed register CSVs are reloaded, and an older JSON-only raw database is backfilled into the `raw_*` tables once. The loader does not clean, filter, or remove fields from source records.
 
 Use `--force` only when you explicitly want to fetch a fresh copy of the Cricsheet archive before loading:
 

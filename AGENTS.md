@@ -26,6 +26,7 @@ Both applications consume the same curated data and shared metric definitions.
 ## 4. Data provider and source preservation
 - Cricsheet is the selected source for IPL match data.
 - Use Cricsheet's official IPL JSON archive: https://cricsheet.org/downloads/ipl_json.zip.
+- Also preserve Cricsheet's four reference-register CSV files: https://cricsheet.org/register/people.csv, https://cricsheet.org/register/names.csv, https://cricsheet.org/register/venues.csv, and https://cricsheet.org/register/venue_names.csv.
 - Preserve the original ZIP archive and every file included in it. Do not filter or discard source fields, nested objects, arrays, optional attributes, or source metadata.
 - Validate downloaded files without rewriting or reducing the source JSON.
 - Retain Cricsheet attribution and licence notices. Check current licence terms before redistributing data or derived databases.
@@ -33,10 +34,12 @@ Both applications consume the same curated data and shared metric definitions.
 
 ## 5. Approved data architecture
 - Use only `data/raw/` and `data/curated/`. Do not create or use staging or cleaned data folders/databases.
-- `data/raw/` contains the untouched Cricsheet ZIP, all extracted source files, the download manifest, and `raw_ipl.duckdb`.
+- `data/raw/` contains the untouched Cricsheet IPL ZIP, all extracted source files, the match-download manifest, all four original Cricsheet Register CSVs under `register/`, the register manifest, and `raw_ipl.duckdb`.
 - The raw DuckDB must preserve one complete Cricsheet JSON document per row in `raw_matches.raw_json`. Never clean, filter, reduce, or overwrite the original source documents.
 - In addition to the complete source documents, expose all documented Cricsheet JSON sections as separate `raw_*` tables. Cover match metadata and info; dates, teams, players, officials and registry IDs; event, outcome, toss, bowl-out, supersub and missing-data details; innings, absent-hurt players, penalty runs, targets, powerplays and miscounted overs; overs and deliveries; delivery extras, reviews and replacements; wickets and fielders.
 - Parent extraction tables must retain their complete source JSON section (for example, `info_json`, `innings_json`, `over_json`, and `delivery_json`) so optional and future fields remain available even before dedicated columns are added.
+- Load the complete Cricsheet Register into `raw_cricsheet_people_registry`, `raw_cricsheet_person_name_variants`, `raw_cricsheet_venue_registry`, and `raw_cricsheet_venue_name_variants`. Preserve every CSV row and every source column in a JSON row payload; expose Cricsheet and external IDs for joins. The Register covers Cricsheet's wider people and venue data, not only IPL records.
+- Use checksums for all four Register CSVs and skip unchanged files. Download a Register file again only when its local cache is missing or invalid, or when the user explicitly requests a forced refresh.
 - Raw extraction is not cleaning or analytical transformation. Do not apply business rules, normalize names, infer missing values, filter records, or deduplicate source events during raw ingestion.
 - Ingestion must be idempotent: reuse the existing raw database, skip unchanged source files, and insert or update only new or changed source files.
 - Maintain a schema-version ledger so an existing JSON-only raw database can be backfilled into the `raw_*` extraction tables without requiring another archive download when the local source cache is valid.

@@ -173,7 +173,7 @@ class RawDuckDBIngestionTests(unittest.TestCase):
             first_run = load_raw_matches(root)
             self.assertEqual(first_run["inserted"], 1)
             self.assertEqual(first_run["total_rows"], 1)
-            self.assertEqual(first_run["raw_table_count"], 29)
+            self.assertEqual(first_run["raw_table_count"], 34)
             self.assertTrue((root / "raw_ipl.duckdb").is_file())
 
             connection = duckdb.connect(

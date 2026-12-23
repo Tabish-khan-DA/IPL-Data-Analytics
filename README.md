@@ -11,65 +11,85 @@ Both applications consume the same curated data and shared analytical definition
 
 | Path | Responsibility |
 |---|---|
-| `notebooks/` | Data exploration, profiling, cleaning, validation, and analysis. |
-| `apps/streamlit/` | Streamlit application and UI-specific components. |
-| `apps/tableau/` | Tableau workbooks, data sources, dashboards, and deployment material. |
-| `connectors/cricsheet/` | Cricsheet archive download and source preservation. |
-| `pipelines/ingestion/` | Download orchestration and raw DuckDB ingestion. |
-| `data/raw/` | Untouched Cricsheet source files and `raw_ipl.duckdb`. |
-| `data/curated/` | Notebook-produced `curated_ipl.duckdb` for applications. |
-| `database/` | Database connections, schemas, migrations, and queries. |
-| `analytics/` | Shared metrics, calculations, and semantic definitions. |
-| `config/` | Application and environment configuration. |
-| `tests/` | Automated tests across platform components. |
-| `docs/` | Architecture, data dictionary, data quality, and design decisions. |
-| `scripts/` | Operational and maintenance scripts. |
+| \`notebooks/\` | Data exploration, profiling, cleaning, validation, and analysis. |
+| \`apps/streamlit/\` | Streamlit application and UI-specific components. |
+| \`apps/tableau/\` | Tableau workbooks, data sources, dashboards, and deployment material. |
+| \`connectors/cricsheet/\` | Cricsheet archive download and source preservation. |
+| \`pipelines/ingestion/\` | Download orchestration and raw DuckDB ingestion. |
+| \`data/raw/\` | Untouched Cricsheet source files and \`raw_ipl.duckdb\`. |
+| \`data/curated/\` | Notebook-produced \`curated_ipl.duckdb\` for applications. |
+| \`database/\` | Database connections, schemas, migrations, and queries. |
+| \`analytics/\` | Shared metrics, calculations, and semantic definitions. |
+| \`config/\` | Application and environment configuration. |
+| \`tests/\` | Automated tests across platform components. |
+| \`docs/\` | Architecture, data dictionary, data quality, and design decisions. |
+| \`scripts/\` | Operational and maintenance scripts. |
 
 ## Data architecture
 
-```text
+\`\`\`text
 Cricsheet IPL JSON archive
           |
           v
       data/raw/
-      - Original ZIP and extracted JSON
-      - raw_ipl.duckdb (raw_matches table)
+      - Original ZIP and every extracted archive member
+      - raw_ipl.duckdb
+          - raw_matches: complete original JSON document per match
+          - raw_match_*: match metadata, dates, teams, players,
+            officials, registry IDs, event, outcome, toss, and missing data
+          - raw_innings_*: innings, targets, penalty runs, powerplays,
+            absent-hurt players, and miscounted overs
+          - raw_overs and raw_deliveries
+          - raw_delivery_*: extras, reviews, and replacements
+          - raw_wickets and raw_wicket_fielders
           |
-          | Read and clean one table at a time in notebooks
+          | Inspect and clean one source table at a time in notebooks
           v
      data/curated/
      - curated_ipl.duckdb
           |
           v
    Streamlit and Tableau
-```
+\`\`\`
 
-There are only two data stages: **raw** and **curated**. No staging or cleaned database is used. The raw archive and raw JSON documents are preserved unchanged. Notebook work reads raw data, applies documented cleaning and validation decisions, and writes analysis-ready tables to the curated database.
+There are only two data stages: **raw** and **curated**. No staging or cleaned database is used.
+
+### Raw data preservation
+
+The original Cricsheet ZIP, all extracted source files, and the complete JSON document for every match are preserved. The \`raw_matches.raw_json\` column is the lossless source record.
+
+The raw DuckDB also exposes the documented Cricsheet JSON sections as separate \`raw_*\` tables. These are source-preserving extractions, not cleaned analytical tables. They include match metadata and information; dates, teams, players, officials and registry identifiers; events, tosses and outcomes; innings and overs; every delivery and its run details; extras; reviews; replacements; wickets and fielders; and optional innings-level sections such as targets, powerplays, penalty runs, absent-hurt players, and miscounted overs.
+
+Parent records retain their complete JSON section (for example, \`info_json\`, \`innings_json\`, \`over_json\`, and \`delivery_json\`). This keeps optional and future source fields available even when a dedicated typed column has not yet been added.
+
+The \`raw_ingestion_state\` table records the source checksum and extraction schema version. This allows an existing JSON-only raw database to be backfilled into the source-section tables without downloading the archive again, when the local archive cache is valid.
+
+### Curated data
+
+Notebook work reads the raw database, inspects one table at a time, and applies documented cleaning and validation decisions. Approved analysis-ready tables are written to \`data/curated/curated_ipl.duckdb\`. Streamlit and Tableau read from the curated database, not directly from the original JSON files.
 
 ## Setup
 
 Create or activate your Conda environment, then install the project dependency:
 
-```bash
+\`\`\`bash
 pip install -r requirements.txt
-```
+\`\`\`
 
 Run from the repository root:
 
-```bash
+\`\`\`bash
 python -m pipelines.ingestion.ingest
-```
+\`\`\`
 
-The command downloads the Cricsheet IPL JSON archive when needed, preserves the ZIP and all extracted files under `data/raw/`, and creates or updates `data/raw/raw_ipl.duckdb`.
+The command reuses a valid local Cricsheet archive cache. If the cache is missing or invalid, it downloads and validates the archive. It then creates or updates \`data/raw/raw_ipl.duckdb\`.
 
-The raw database contains a `raw_matches` table. Each row stores one complete source JSON document in the `raw_json` column, together with its source filename and checksum. It does not flatten or clean match data.
+On the first run, source match documents and all available source sections are loaded. On later runs, unchanged JSON files are skipped. New files are inserted, changed source revisions are updated, and an older JSON-only raw database is backfilled into the \`raw_*\` tables once. The loader does not clean, filter, or remove fields from source records.
 
-On later runs, unchanged files are skipped; new or changed files are inserted or updated. Use `--force` to fetch a fresh archive before loading:
+Use \`--force\` only when you explicitly want to fetch a fresh copy of the Cricsheet archive before loading:
 
-```bash
+\`\`\`bash
 python -m pipelines.ingestion.ingest --force
-```
+\`\`\`
 
-Cleaning is intentionally not part of this command. It will be performed table by table in notebooks, with approved outputs written to `data/curated/curated_ipl.duckdb`. Streamlit and Tableau will read from the curated database.
-
-The downloader uses Python's standard library. DuckDB is installed through `requirements.txt`. Retain Cricsheet's licence notice and provide the attribution required by the Open Data Commons Attribution License. The archive contains all IPL match files currently published by Cricsheet, not necessarily every IPL match ever played.
+The downloader uses Python's standard library. DuckDB is installed through \`requirements.txt\`. Retain Cricsheet's licence notice and provide the attribution required by the Open Data Commons Attribution License. The IPL archive contains all IPL match files currently published by Cricsheet; this may not represent every IPL match ever played.

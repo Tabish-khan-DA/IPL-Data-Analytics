@@ -54,6 +54,13 @@ Both applications consume the same curated data and shared metric definitions.
 - Keep shared calculations and semantic definitions outside both application folders.
 
 ## 7. Code quality
+## 7.1 Portable paths and notebook connections
+- All repository file-system paths must be portable and project-relative. Never hard-code machine-specific absolute paths such as drive letters, user-profile directories, home directories, or paths copied from one developer's computer.
+- Use `pathlib.Path` and derive the repository root from the current working directory or the current module's `__file__`; construct repository paths from that root (for example, `project_root / "data" / "raw" / "raw_ipl.duckdb`).
+- Notebooks must discover the project root and define reusable path variables once. Subsequent cells must reuse those variables rather than repeat absolute paths or introduce a second hard-coded path.
+- Notebook cells must reuse an established DuckDB connection and imported libraries when they are already available in the kernel. Do not repeatedly reconnect, re-import, or overwrite established variables without a reason.
+- Keep provider URLs and other external endpoints in the connector or configuration layer; this rule concerns local file-system paths and does not mean external URLs should be converted into relative paths.
+
 - Use clear names, small focused modules, and explicit interfaces.
 - Add useful comments for non-obvious logic and docstrings for public modules, classes, and functions.
 - Avoid comments that merely repeat the code.

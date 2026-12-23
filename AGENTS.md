@@ -1,18 +1,18 @@
 # AGENTS.md — IPL Data Analytics
 
 ## 1. Project purpose
-Build one maintainable IPL cricket analytics platform with two independent end-user applications:
+Build one maintainable IPL cricket analytics platform with two end-user applications:
 - Streamlit: interactive analytical application.
 - Tableau: business-intelligence dashboards and workbooks.
 
-Both applications must use the same governed, validated data and shared metric definitions.
+Both applications consume the same curated data and shared metric definitions.
 
 ## 2. Non-negotiable repository workflow
 - GitHub repository `Tabish-khan-DA/IPL-Data-Analytics`, branch `main`, is the single source of truth.
 - Inspect the current GitHub state before every change.
 - Make requested repository changes directly on GitHub `main`; do not claim that GitHub changes update a local clone.
 - Never make unrequested changes, delete user work, or perform destructive operations without explicit instruction.
-- After each implementation, verify the resulting branch head and repository tree before reporting completion.
+- After each implementation, verify the resulting branch head and repository files before reporting completion.
 - Give exact pull, run, and test instructions only after verifying the committed state.
 
 ## 3. Architecture principles
@@ -23,22 +23,23 @@ Both applications must use the same governed, validated data and shared metric d
 - Prefer simple, maintainable architecture over premature abstraction or unnecessary services.
 - Keep provider-specific code behind the connector boundary.
 
-## 4. Data provider
+## 4. Data provider and source preservation
 - Cricsheet is the selected source for IPL match data.
 - Use Cricsheet's official IPL JSON archive: https://cricsheet.org/downloads/ipl_json.zip.
 - Preserve the original ZIP archive and every file included in it. Do not filter or discard source fields, nested objects, arrays, optional attributes, or source metadata.
-- Validate downloaded files without rewriting or reducing the source JSON. Any later analytical tables must be derived without losing the original source files.
+- Validate downloaded files without rewriting or reducing the source JSON.
 - Retain Cricsheet attribution and licence notices. Check current licence terms before redistributing data or derived databases.
 - Do not reintroduce Sportradar integration unless the user explicitly changes the provider decision.
 
-## 5. Data workflow and notebooks
+## 5. Approved data architecture
+- Use only `data/raw/` and `data/curated/`. Do not create or use staging or cleaned data folders/databases.
+- `data/raw/` contains the untouched Cricsheet ZIP, all extracted source files, the download manifest, and `raw_ipl.duckdb`.
+- The raw DuckDB stores one complete Cricsheet JSON document per row in `raw_matches.raw_json`. Never clean, flatten, filter, or overwrite the original source documents.
+- Ingestion must be idempotent: reuse the existing raw database, skip unchanged source files, and insert or update only new or changed source files.
+- Cleaning and transformation are performed by the user in notebooks, reading from raw and writing approved results to `data/curated/curated_ipl.duckdb`.
+- Notebooks are the workspace for exploration, profiling, cleaning, validation, feature engineering, and analysis. Do not silently apply cleaning rules without inspecting the actual data and documenting the rationale.
+- Streamlit and Tableau read analysis-ready data from the curated database, not directly from raw JSON.
 - Keep exactly one top-level `notebooks/` folder. Do not create subfolders inside it unless explicitly requested.
-- Notebooks are the user's workspace for exploration, data profiling, cleaning, validation, feature engineering, and analysis.
-- Do not decide or silently apply data-cleaning rules without inspecting the actual data and documenting the rationale.
-- Treat notebook findings as exploratory until validated.
-- Move stable, repeatable transformations into tested production pipeline modules only after their rules are agreed and validated.
-- Keep data stages conceptually separate: raw, staging, cleaned, and curated.
-- Project datasets, database artifacts, notebook outputs, and other materials required to inspect or reproduce the work should be included in GitHub as part of the project, subject to documented licensing, provider terms, privacy, and repository-size constraints. Do not silently leave required project artifacts only on a local machine.
 
 ## 6. Application boundaries
 - Streamlit-specific pages, UI components, assets, and app services belong under `apps/streamlit/`.
@@ -51,7 +52,7 @@ Both applications must use the same governed, validated data and shared metric d
 - Avoid comments that merely repeat the code.
 - Keep configuration separate from source code.
 - Read secrets from environment variables; never hard-code credentials.
-- Add automated tests for important transformations, data contracts, database behavior, and shared metrics.
+- Add automated tests for important ingestion behavior, data contracts, database behavior, and shared metrics.
 
 ## 8. Documentation
 - Update README and relevant docs when architecture, setup, data contracts, or behavior changes.
@@ -76,13 +77,11 @@ Both applications must use the same governed, validated data and shared metric d
 
 ## 11. GitHub completeness and public reproducibility
 - The GitHub repository is the complete, public-facing project record and the single source of truth.
-- Commit all project materials needed for another person to inspect, understand, reproduce, and run the project: source code, notebooks, Markdown documentation, configuration templates, tests, SQL, scripts, Tableau workbooks/data-source assets where shareable, and datasets or sample data used by the project where licensing and size permit.
-- Do not leave essential project work only on a local machine. When project work is completed and approved, include the relevant deliverables in GitHub.
-- Keep the repository organized so a person who clones or downloads it can understand the project structure, setup, data provenance, and how to reproduce the work.
+- Commit project materials needed to inspect, understand, reproduce, and run the work, subject to licensing, provider terms, privacy, and repository-size constraints.
+- Do not leave essential project work only on a local machine. When project work is completed and approved, include relevant deliverables in GitHub.
 - Include data source attribution, licensing/usage notes, and download or setup instructions where applicable.
-- If a required artifact cannot be committed because of size, licensing, provider terms, or another technical restriction, explain the limitation and document a reproducible way to obtain or generate it. Do not silently omit it.
-- The current project is intended to read from a publicly accessible cricket data API; no API key, password, or access token is currently expected. Do not invent credential requirements or add credential-handling complexity without verifying that the selected API actually requires it. If that changes, explain the requirement and obtain approval before changing the project. Never publish any private credential if one is introduced later.
-- Before uploading third-party datasets or provider responses, check applicable licensing, API terms, redistribution rights, privacy requirements, and repository size constraints. Public reproducibility does not override those restrictions.
+- If an artifact cannot be committed because of size, licensing, provider terms, or another technical restriction, explain the limitation and document a reproducible way to obtain or generate it.
+- Check applicable licensing, API terms, redistribution rights, privacy requirements, and repository size constraints before uploading third-party datasets or provider responses.
 
 ## 12. User authorization and evolving rules
 - Do not make changes the user has not explicitly requested or approved. Do not expand the scope, refactor unrelated areas, rename or delete files, or add extra features without permission.
@@ -91,8 +90,8 @@ Both applications must use the same governed, validated data and shared metric d
 
 ## 13. GitHub-to-laptop synchronization
 - GitHub `main` is the authoritative source of truth. The local laptop copy must be made to match the verified GitHub `main` state when the user asks to pull/synchronize.
-- When the user asks to pull the latest project from GitHub, provide one single command that fetches `origin/main`, hard-resets the current local branch to it, and removes local untracked and ignored files so the working tree matches GitHub:
+- When the user asks to pull the latest project from GitHub, provide one command that fetches `origin/main`, hard-resets the current local branch to it, and removes local untracked and ignored files so the working tree matches GitHub:
   `git fetch origin && git reset --hard origin/main && git clean -ffdx`
-- This synchronization command is intentionally destructive: it discards local tracked changes and deletes untracked and ignored files. Make that consequence clear before asking the user to run it; do not substitute a normal `git pull` that can leave the laptop different from GitHub.
-- Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result. GitHub-side changes alone never update the local copy.
+- This synchronization command is intentionally destructive: it discards local tracked changes and deletes untracked and ignored files. Make that consequence clear before asking the user to run it.
+- Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result.
 - If the repository's default branch or remote name is verified to differ from `main` or `origin`, adapt the command to the verified values rather than guessing.

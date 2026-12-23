@@ -26,7 +26,10 @@ def _sha256_file(path: Path) -> str:
 def _safe_member_path(destination: Path, member_name: str) -> Path:
     """Reject ZIP paths that could escape the extraction directory."""
     member = PurePosixPath(member_name)
-    if member.is_absolute() or ".." in member.parts:
+    # ZIP paths use forward slashes; reject backslashes to block Windows traversal paths.
+    if "\\" in member_name or "\x00" in member_name:
+        raise ValueError(f"Unsafe path in archive: {member_name}")
+    if member.is_absolute() or ".." in member.parts or not member.parts:
         raise ValueError(f"Unsafe path in archive: {member_name}")
     target = (destination / Path(*member.parts)).resolve()
     root = destination.resolve()

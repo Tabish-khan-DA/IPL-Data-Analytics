@@ -1,74 +1,40 @@
-# IPL Data Analytics
+# IPL Intelligence
 
-An end-to-end IPL analytics project using Cricsheet match JSON, Python, Pandas, DuckDB, SQL and Streamlit.
+A modular IPL analytics project being rebuilt around the Sportradar Cricket API.
 
-## Data workflow
+## Current state
 
-```text
-Cricsheet JSON
-    |
-    v
-Raw DuckDB (data/database/ipl.duckdb)
-    |  Original source data and the curated matches_derived table
-    v
-Initial processed-database copy
-    |
-    v
-Processed DuckDB (data/processed/ipl_processed.duckdb)
-    |  Curated application tables; currently matches
-    v
-Streamlit
-    |  Reads only from the processed DuckDB database
-    +-- Overview
-    +-- Match Analysis
-```
+The repository has been reset. The retained Streamlit application is a presentation shell only: it preserves the established visual theme, navigation, reusable UI components, and workspace locations. Legacy Cricsheet ingestion, databases, notebooks, transformations, and analytics have been retired.
 
-Raw data remains the source of truth. Streamlit must not read from the raw database or perform raw JSON transformations.
+No Sportradar ingestion or analytical pipeline is currently implemented. The empty workspace states are intentional; they prevent the old data source or old schemas from being used accidentally.
 
-## Quick start
+## Run the interface
+
+Create and activate your Python environment, install the dependencies, then run:
 
 ```bash
-git clone https://github.com/Tabish-khan-DA/IPL-Data-Analytics.git
-cd IPL-Data-Analytics
-python -m venv .venv
-```
-
-Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+streamlit run app.py
 ```
 
-Create the initial processed database from the existing matches_derived table in raw DuckDB:
+## Repository layout
 
-```bash
-python -m scripts.create_processed_database
-```
+- `app.py`: Streamlit presentation entry point.
+- `components/`: shared visual components, layout helpers, and theme/navigation.
+- `views/`: page-level presentation workspaces.
+- `src/ingestion/`: future Sportradar ingestion modules.
+- `src/processing/`: future validation and transformation modules.
+- `src/database/`: future persistence layer.
+- `data/raw/`: reserved for immutable provider payloads; data is not committed.
+- `data/processed/`: reserved for curated datasets; data is not committed.
+- `notebooks/`: documented exploration and validation.
+- `reports/`: generated analytical outputs.
+- `tests/`: automated tests.
 
-Launch the dashboard:
+## Data provider
 
-```bash
-python -m streamlit run app.py
-```
+Sportradar Cricket API is the selected provider. Integration must wait until the actual account documentation, available endpoints, subscription coverage, historical access, and rate limits are verified. Store credentials outside Git using environment variables or local secret configuration.
 
-## Current Streamlit pages
+## Engineering rules
 
-- **Overview**: match counts, seasons, franchises, venues, result distribution and latest matches.
-- **Match Analysis**: filter match records by season, franchise, venue and result; inspect an individual match.
-
-Both pages read only the matches table in data/processed/ipl_processed.duckdb.
-
-## Project paths
-
-- src/paths.py: canonical project paths.
-- data/database/ipl.duckdb: local raw/source database (not committed).
-- data/processed/ipl_processed.duckdb: local processed database (not committed).
-- scripts/create_processed_database.py: one-time initial copy of matches_derived to processed table matches.
-- streamlit_app/services/data_access.py: read-only processed-database query service.
-- views/: Streamlit page modules.
-- components/: reusable presentation components.
-- notebooks/: data inspection, quality assessment and prototyping.
-- tests/: automated tests.
-
-The processed-database creation script refuses to overwrite an existing matches table. Inspect an existing table before deciding whether it should be replaced.
+See [AGENTS.md](AGENTS.md) for the mandatory GitHub-first workflow, architecture, documentation, security, and validation requirements.

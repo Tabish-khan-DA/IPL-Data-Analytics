@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -10,11 +11,16 @@ from typing import Any, Iterable, Sequence
 
 import duckdb
 
-from connectors.cricsheet.downloader import DEFAULT_DATA_ROOT, download_ipl_archive
+from connectors.cricsheet.downloader import (
+    DEFAULT_DATA_ROOT,
+    download_ipl_archive,
+    download_register_data,
+)
 
 RAW_DATABASE_NAME = "raw_ipl.duckdb"
 RAW_MATCHES_TABLE = "raw_matches"
 RAW_SCHEMA_VERSION = 2
+REGISTER_SCHEMA_VERSION = 1
 
 # Every source-derived table is deliberately raw: no business cleaning, filtering,
 # deduplication across source rows, or analytical interpretation is performed here.
@@ -309,6 +315,48 @@ TABLE_DDL = (
         fielder_json JSON
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS raw_cricsheet_people_registry (
+        identifier VARCHAR,
+        name VARCHAR,
+        unique_name VARCHAR,
+        external_ids_json JSON,
+        raw_row_json JSON
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS raw_cricsheet_person_name_variants (
+        identifier VARCHAR,
+        name VARCHAR,
+        raw_row_json JSON
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS raw_cricsheet_venue_registry (
+        identifier VARCHAR,
+        name VARCHAR,
+        unique_name VARCHAR,
+        external_ids_json JSON,
+        raw_row_json JSON
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS raw_cricsheet_venue_name_variants (
+        identifier VARCHAR,
+        name VARCHAR,
+        raw_row_json JSON
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS raw_register_state (
+        source_file VARCHAR PRIMARY KEY,
+        source_url VARCHAR NOT NULL,
+        source_sha256 VARCHAR NOT NULL,
+        schema_version INTEGER NOT NULL,
+        source_row_count BIGINT NOT NULL,
+        extracted_at_utc TIMESTAMP WITH TIME ZONE NOT NULL
+    )
+    """,
 )
 
 EXTRACTED_TABLES = (
@@ -339,6 +387,14 @@ EXTRACTED_TABLES = (
     "raw_delivery_replacements",
     "raw_wickets",
     "raw_wicket_fielders",
+)
+
+REGISTER_TABLES = (
+    "raw_cricsheet_people_registry",
+    "raw_cricsheet_person_name_variants",
+    "raw_cricsheet_venue_registry",
+    "raw_cricsheet_venue_name_variants",
+    "raw_register_state",
 )
 
 JSON_COLUMNS = {
@@ -917,7 +973,12 @@ def _ensure_raw_schema(connection: duckdb.DuckDBPyConnection) -> None:
 
 def _table_row_counts(connection: duckdb.DuckDBPyConnection) -> dict[str, int]:
     """Return row counts for every raw table so ingestion completeness is visible."""
-    table_names = (RAW_MATCHES_TABLE, "raw_ingestion_state", *EXTRACTED_TABLES)
+    table_names = (
+        RAW_MATCHES_TABLE,
+        "raw_ingestion_state",
+        *EXTRACTED_TABLES,
+        *REGISTER_TABLES,
+    )
     return {
         table_name: int(
             connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
@@ -1071,6 +1132,225 @@ def load_raw_matches(
     }
 
 
+def load_cricsheet_registers(
+    data_root: Path | str = DEFAULT_DATA_ROOT,
+) -> dict[str, Any]:
+    """Load all four Cricsheet people and venue Register CSVs into raw DuckDB.
+
+    The full CSV row is retained as JSON, while common identifiers and external
+    keys are exposed for joins. The entire Register is included because it is
+    Cricsheet's reference source for players, officials, and venues across matches.
+    """
+    root = Path(data_root)
+    register_directory = root / "register"
+    database_path = root / RAW_DATABASE_NAME
+    register_files = (
+        "people.csv",
+        "names.csv",
+        "venues.csv",
+        "venue_names.csv",
+    )
+    required_columns = {
+        "people.csv": {"identifier", "name", "unique_name"},
+        "names.csv": {"identifier", "name"},
+        "venues.csv": {"identifier", "name", "unique_name"},
+        "venue_names.csv": {"identifier", "name"},
+    }
+    table_by_file = {
+        "people.csv": "raw_cricsheet_people_registry",
+        "names.csv": "raw_cricsheet_person_name_variants",
+        "venues.csv": "raw_cricsheet_venue_registry",
+        "venue_names.csv": "raw_cricsheet_venue_name_variants",
+    }
+    source_urls = {
+        "people.csv": "https://cricsheet.org/register/people.csv",
+        "names.csv": "https://cricsheet.org/register/names.csv",
+        "venues.csv": "https://cricsheet.org/register/venues.csv",
+        "venue_names.csv": "https://cricsheet.org/register/venue_names.csv",
+    }
+
+    missing_files = [
+        filename
+        for filename in register_files
+        if not (register_directory / filename).is_file()
+    ]
+    if missing_files:
+        raise FileNotFoundError(
+            "Cricsheet Register files are missing: "
+            f"{missing_files}. Run the ingestion entry point to download them."
+        )
+
+    loaded = 0
+    updated = 0
+    unchanged = 0
+    connection = duckdb.connect(str(database_path))
+    try:
+        _ensure_raw_schema(connection)
+        connection.execute("BEGIN TRANSACTION")
+
+        for filename in register_files:
+            csv_path = register_directory / filename
+            source_hash = _sha256_file(csv_path)
+            state = connection.execute(
+                """
+                SELECT source_sha256, schema_version
+                FROM raw_register_state
+                WHERE source_file = ?
+                """,
+                [filename],
+            ).fetchone()
+
+            if (
+                state
+                and state[0] == source_hash
+                and state[1] == REGISTER_SCHEMA_VERSION
+            ):
+                unchanged += 1
+                continue
+
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as csv_file:
+                reader = csv.DictReader(csv_file)
+                headers = set(reader.fieldnames or [])
+                missing_columns = required_columns[filename] - headers
+                if missing_columns:
+                    raise ValueError(
+                        f"{filename} is missing required columns: "
+                        f"{sorted(missing_columns)}"
+                    )
+                source_rows = [dict(row) for row in reader]
+
+            table_name = table_by_file[filename]
+            connection.execute(f"DELETE FROM {table_name}")
+
+            if filename == "people.csv":
+                rows = []
+                for source_row in source_rows:
+                    external_ids = {
+                        key: value
+                        for key, value in source_row.items()
+                        if key.startswith("key_") and value
+                    }
+                    rows.append(
+                        (
+                            source_row.get("identifier"),
+                            source_row.get("name"),
+                            source_row.get("unique_name"),
+                            _json_text(external_ids),
+                            _json_text(source_row),
+                        )
+                    )
+                if rows:
+                    connection.executemany(
+                        f"""
+                        INSERT INTO {table_name}
+                            (identifier, name, unique_name, external_ids_json, raw_row_json)
+                        VALUES (?, ?, ?::JSON, ?::JSON, ?::JSON)
+                        """,
+                        rows,
+                    )
+
+            elif filename == "venues.csv":
+                rows = []
+                for source_row in source_rows:
+                    external_ids = {
+                        key: value
+                        for key, value in source_row.items()
+                        if key.startswith("key_") and value
+                    }
+                    rows.append(
+                        (
+                            source_row.get("identifier"),
+                            source_row.get("name"),
+                            source_row.get("unique_name"),
+                            _json_text(external_ids),
+                            _json_text(source_row),
+                        )
+                    )
+                if rows:
+                    connection.executemany(
+                        f"""
+                        INSERT INTO {table_name}
+                            (identifier, name, unique_name, external_ids_json, raw_row_json)
+                        VALUES (?, ?, ?, ?::JSON, ?::JSON)
+                        """,
+                        rows,
+                    )
+
+            else:
+                rows = [
+                    (
+                        source_row.get("identifier"),
+                        source_row.get("name"),
+                        _json_text(source_row),
+                    )
+                    for source_row in source_rows
+                ]
+                if rows:
+                    connection.executemany(
+                        f"""
+                        INSERT INTO {table_name}
+                            (identifier, name, raw_row_json)
+                        VALUES (?, ?, ?::JSON)
+                        """,
+                        rows,
+                    )
+
+            connection.execute(
+                """
+                INSERT INTO raw_register_state
+                    (
+                        source_file,
+                        source_url,
+                        source_sha256,
+                        schema_version,
+                        source_row_count,
+                        extracted_at_utc
+                    )
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (source_file) DO UPDATE SET
+                    source_url = excluded.source_url,
+                    source_sha256 = excluded.source_sha256,
+                    schema_version = excluded.schema_version,
+                    source_row_count = excluded.source_row_count,
+                    extracted_at_utc = excluded.extracted_at_utc
+                """,
+                [
+                    filename,
+                    source_urls[filename],
+                    source_hash,
+                    REGISTER_SCHEMA_VERSION,
+                    len(source_rows),
+                    datetime.now(timezone.utc),
+                ],
+            )
+
+            if state:
+                updated += 1
+            else:
+                loaded += 1
+
+        connection.execute("COMMIT")
+        register_table_counts = {
+            table_name: int(
+                connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
+            )
+            for table_name in REGISTER_TABLES
+        }
+    except Exception:
+        connection.execute("ROLLBACK")
+        raise
+    finally:
+        connection.close()
+
+    return {
+        "register_files": len(register_files),
+        "loaded": loaded,
+        "updated": updated,
+        "unchanged": unchanged,
+        "table_counts": register_table_counts,
+    }
+
+
 def main() -> None:
     """Download or reuse the local Cricsheet archive, then populate raw DuckDB."""
     parser = argparse.ArgumentParser(
@@ -1107,15 +1387,24 @@ def main() -> None:
         data_root=download_root,
         force=args.force,
     )
+    register_download_result = download_register_data(
+        data_root=args.data_root,
+        force=args.force,
+    )
     database_result = load_raw_matches(
         data_root=args.data_root,
         source_directory=download_root / "ipl_json",
     )
+    register_database_result = load_cricsheet_registers(data_root=args.data_root)
+    database_result["register"] = register_database_result
+    database_result["table_counts"].update(register_database_result["table_counts"])
+    database_result["raw_table_count"] = len(database_result["table_counts"])
 
     print(
         json.dumps(
             {
                 "download": download_result,
+                "register_download": register_download_result,
                 "database": database_result,
             },
             indent=2,

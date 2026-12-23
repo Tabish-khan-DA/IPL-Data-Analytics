@@ -1,5 +1,6 @@
 """Download and preserve the complete Cricsheet IPL JSON archive."""
 from __future__ import annotations
+
 import hashlib
 import json
 import shutil
@@ -11,7 +12,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 CRICSHEET_IPL_JSON_URL = "https://cricsheet.org/downloads/ipl_json.zip"
-DEFAULT_DATA_ROOT = Path("data/raw/cricsheet")
+# The raw folder contains the source archive, extracted JSON, manifest, and raw DuckDB.
+DEFAULT_DATA_ROOT = Path("data/raw")
 
 
 def _sha256_file(path: Path) -> str:
@@ -26,7 +28,7 @@ def _sha256_file(path: Path) -> str:
 def _safe_member_path(destination: Path, member_name: str) -> Path:
     """Reject ZIP paths that could escape the extraction directory."""
     member = PurePosixPath(member_name)
-    # ZIP paths use forward slashes; reject backslashes to block Windows traversal paths.
+    # ZIP paths use forward slashes; reject Windows separators and NUL bytes too.
     if "\\" in member_name or "\x00" in member_name:
         raise ValueError(f"Unsafe path in archive: {member_name}")
     if member.is_absolute() or ".." in member.parts or not member.parts:
@@ -39,7 +41,7 @@ def _safe_member_path(destination: Path, member_name: str) -> Path:
 
 
 def _extract_and_validate(archive_path: Path, destination: Path) -> list[str]:
-    """Extract every archive member and validate JSON syntax without changing fields."""
+    """Extract every archive member and validate JSON without changing source files."""
     json_files: list[str] = []
     destination.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(archive_path) as archive:
@@ -77,10 +79,10 @@ def download_ipl_archive(
     force: bool = False,
     timeout: int = 60,
 ) -> dict[str, Any]:
-    """Download, validate, and preserve the full Cricsheet IPL JSON archive.
+    """Download, validate, and preserve every file in the Cricsheet IPL archive.
 
-    The original ZIP and every archive member are retained. Existing complete
-    downloads are reused unless force is enabled.
+    The original ZIP and all extracted members remain under data/raw. A complete
+    cached archive is reused unless force is enabled.
     """
     root = Path(data_root)
     root.mkdir(parents=True, exist_ok=True)
@@ -100,7 +102,7 @@ def download_ipl_archive(
                 )
                 if archive_is_valid and members_are_present:
                     return {**manifest, "status": "already_downloaded"}
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, ValueError):
             pass
 
     with tempfile.TemporaryDirectory(prefix="cricsheet_ipl_", dir=root) as temp_name:
@@ -117,7 +119,7 @@ def download_ipl_archive(
 
         checksum = _sha256_file(temporary_archive)
         json_files = _extract_and_validate(temporary_archive, temporary_extraction)
-        # Record every extracted file, including the licence notice and other metadata.
+        # Record every extracted file, including the licence notice and metadata.
         with zipfile.ZipFile(temporary_archive) as verified_archive:
             archive_members = [
                 member.filename for member in verified_archive.infolist() if not member.is_dir()
@@ -143,7 +145,7 @@ def download_ipl_archive(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-        # Publish the new extraction only after every archive member and JSON file validates.
+        # Replace extracted files only after the new archive has fully validated.
         if extracted_path.exists():
             shutil.rmtree(extracted_path)
         temporary_extraction.replace(extracted_path)

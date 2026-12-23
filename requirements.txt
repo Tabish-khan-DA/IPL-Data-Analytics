@@ -1,0 +1,2 @@
+# Runtime dependencies for the IPL data platform.
+duckdb>=1.4.0,<2.0.0

@@ -1244,7 +1244,7 @@ def load_cricsheet_registers(
                         f"""
                         INSERT INTO {table_name}
                             (identifier, name, unique_name, external_ids_json, raw_row_json)
-                        VALUES (?, ?, ?::JSON, ?::JSON, ?::JSON)
+                        VALUES (?, ?, ?, ?::JSON, ?::JSON)
                         """,
                         rows,
                     )

@@ -73,28 +73,12 @@ def create_processed_database() -> int:
     PROCESSED_DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
     processed_connection = duckdb.connect(str(PROCESSED_DATABASE_PATH))
     try:
-        existing_table = processed_connection.execute(
-            """
-            SELECT COUNT(*)
-            FROM information_schema.tables
-            WHERE table_schema = 'main'
-              AND table_name = 'matches'
-            """
-        ).fetchone()[0]
-
-        if existing_table:
-            raise RuntimeError(
-                "The processed database already contains a matches table. "
-                "It was not overwritten. Inspect that table before deciding "
-                "whether to replace it."
-            )
-
         processed_connection.register("matches_source_df", matches_df)
         processed_connection.execute("BEGIN TRANSACTION")
         try:
             processed_connection.execute(
                 """
-                CREATE TABLE matches AS
+                CREATE OR REPLACE TABLE matches AS
                 SELECT
                     match_id,
                     team_1,
@@ -145,6 +129,6 @@ def create_processed_database() -> int:
 if __name__ == "__main__":
     row_count = create_processed_database()
     print(
-        f"Created {PROCESSED_DATABASE_PATH} with "
+        f"Created or refreshed {PROCESSED_DATABASE_PATH} with "
         f"{row_count:,} rows in table matches."
     )

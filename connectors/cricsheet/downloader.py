@@ -89,7 +89,14 @@ def download_ipl_archive(
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if manifest.get("source_url") == CRICSHEET_IPL_JSON_URL:
-                return {**manifest, "status": "already_downloaded"}
+                # Reuse only a complete download whose archive still matches its checksum.
+                archive_is_valid = _sha256_file(archive_path) == manifest.get("archive_sha256")
+                members_are_present = all(
+                    _safe_member_path(extracted_path, name).is_file()
+                    for name in manifest.get("archive_members", [])
+                )
+                if archive_is_valid and members_are_present:
+                    return {**manifest, "status": "already_downloaded"}
         except (OSError, json.JSONDecodeError):
             pass
 
@@ -107,6 +114,11 @@ def download_ipl_archive(
 
         checksum = _sha256_file(temporary_archive)
         json_files = _extract_and_validate(temporary_archive, temporary_extraction)
+        # Record every extracted file, including the licence notice and other metadata.
+        with zipfile.ZipFile(temporary_archive) as verified_archive:
+            archive_members = [
+                member.filename for member in verified_archive.infolist() if not member.is_dir()
+            ]
         manifest: dict[str, Any] = {
             "source": "Cricsheet",
             "source_url": CRICSHEET_IPL_JSON_URL,
@@ -117,6 +129,7 @@ def download_ipl_archive(
             "extracted_directory": extracted_path.name,
             "json_match_file_count": len(json_files),
             "json_files": json_files,
+            "archive_members": archive_members,
             "preservation_policy": (
                 "Original ZIP and every archive member are preserved. JSON is parsed "
                 "only for validation; no fields, nested objects, or arrays are removed."
@@ -127,6 +140,7 @@ def download_ipl_archive(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+        # Publish the new extraction only after every archive member and JSON file validates.
         if extracted_path.exists():
             shutil.rmtree(extracted_path)
         temporary_extraction.replace(extracted_path)

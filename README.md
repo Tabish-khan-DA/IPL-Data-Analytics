@@ -14,7 +14,7 @@ Both applications are intended to consume the same curated data and shared analy
 | `notebooks/` | One workspace for data exploration, cleaning, validation, and experiments. |
 | `apps/streamlit/` | Streamlit application and its UI-specific components. |
 | `apps/tableau/` | Tableau workbooks, data sources, dashboards, and deployment material. |
-| `connectors/sportradar/` | Cricsheet archive download and source preservation. |
+| `connectors/cricsheet/` | Cricsheet archive download and source preservation. |
 | `pipelines/` | Ingestion, transformation, and orchestration. |
 | `data/` | Raw, staging, cleaned, and curated data stages. |
 | `database/` | Database connections, schemas, migrations, and queries. |
@@ -32,7 +32,7 @@ The `notebooks/` directory is a separate exploratory workspace. Cleaning decisio
 
 ## Current status
 
-This commit establishes the repository structure and project rules only. It does not implement API ingestion, data cleaning, analytics, or either application.
+The repository now includes the Cricsheet IPL archive downloader and ingestion command. Data cleaning, database loading, shared analytics, and the Streamlit and Tableau applications are still to be implemented.
 
 See [AGENTS.md](AGENTS.md) for non-negotiable project instructions.
 

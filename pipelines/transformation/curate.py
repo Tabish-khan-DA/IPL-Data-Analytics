@@ -507,7 +507,7 @@ def build_curated_database(
                 delivery_rows.extend(deliveries)
 
         out.executemany(
-            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 23) + ")",
+            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 22) + ")",
             dim_match_rows,
         )
         out.executemany(
@@ -525,13 +525,61 @@ def build_curated_database(
             innings_rows,
         )
         out.executemany(
-            "INSERT INTO fact_delivery VALUES (" + ", ".join(["?"] * 18) + ")",
+            "INSERT INTO fact_delivery VALUES (" + ", ".join(["?"] * 17) + ")",
             delivery_rows,
         )
         out.executemany(
             "INSERT INTO fact_wicket VALUES (" + ", ".join(["?"] * 9) + ")",
             wicket_rows,
         )
+        # Starter analytical views. These are derived from the curated facts,
+        # so the applications do not need to repeat basic joins.
+        out.execute("""
+            CREATE OR REPLACE VIEW vw_match_overview AS
+            SELECT
+                m.match_id,
+                m.match_date,
+                m.season,
+                m.city,
+                v.venue_name,
+                m.match_type,
+                string_agg(t.team_name, ' vs ' ORDER BY bmt.team_order) AS teams,
+                toss.team_name AS toss_winner,
+                m.toss_decision,
+                winner.team_name AS winner,
+                m.outcome_result,
+                m.outcome_method,
+                m.win_margin_runs,
+                m.win_margin_wickets
+            FROM dim_match m
+            LEFT JOIN dim_venue v ON v.venue_key = m.venue_key
+            LEFT JOIN bridge_match_team bmt ON bmt.match_key = m.match_key
+            LEFT JOIN dim_team t ON t.team_key = bmt.team_key
+            LEFT JOIN dim_team toss ON toss.team_key = m.toss_winner_team_key
+            LEFT JOIN dim_team winner ON winner.team_key = m.winner_team_key
+            GROUP BY ALL
+        """)
+        out.execute("""
+            CREATE OR REPLACE VIEW vw_innings_scorecard AS
+            SELECT
+                m.match_id,
+                m.match_date,
+                i.innings_number,
+                t.team_name AS batting_team,
+                i.total_runs,
+                i.wickets,
+                i.legal_balls,
+                i.batter_runs,
+                i.extras_runs,
+                i.penalty_runs,
+                i.super_over,
+                i.target_runs,
+                i.target_overs
+            FROM fact_innings i
+            JOIN dim_match m ON m.match_key = i.match_key
+            LEFT JOIN dim_team t ON t.team_key = i.batting_team_key
+        """)
+
         out.execute("COMMIT")
 
         counts = {}

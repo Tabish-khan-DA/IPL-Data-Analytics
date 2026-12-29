@@ -311,17 +311,42 @@ ORDER BY tm.match_date DESC, tm.match_id DESC
 """
 
 
-def _metric_row(items: list[tuple[str, object]], columns: int = 5) -> None:
-    """Render a compact row of metric cards."""
-    slots = st.columns(columns)
-    for index, (label, value) in enumerate(items):
-        slots[index % columns].metric(label, value)
+def _metric_row(items: list[tuple[str, object]]) -> None:
+    """Render one evenly spaced row of KPI cards."""
+    slots = st.columns(len(items))
+    for slot, (label, value) in zip(slots, items):
+        slot.metric(label, value)
+
+
+def _trend_chart(data, column: str, title: str, y_label: str) -> None:
+    """Render a consistent historical trend chart."""
+    if data.empty:
+        st.info("No season data is available for this team.")
+        return
+    figure = go.Figure(
+        go.Scatter(
+            x=data["season"],
+            y=data[column],
+            mode="lines+markers",
+            line=dict(width=2),
+            marker=dict(size=6),
+            hovertemplate=f"Season %{{x}}<br>{y_label} %{{y:,}}<extra></extra>",
+        )
+    )
+    figure.update_layout(
+        title=title,
+        height=285,
+        margin=dict(l=12, r=12, t=48, b=12),
+        xaxis_title="Season",
+        yaxis_title=y_label,
+    )
+    st.plotly_chart(figure, use_container_width=True)
 
 
 def render() -> None:
     """Render the franchise dashboard using the curated DuckDB."""
-    st.title("IPL Teams Analytics")
-    st.caption("Franchise record, tournament history and a selected-season deep dive.")
+    st.title("IPL Teams Analytics Dashboard")
+    st.caption("Tournament overview, franchise history and season-by-season performance.")
 
     try:
         tournament = query_curated_database(TOURNAMENT_SQL).iloc[0]
@@ -334,20 +359,27 @@ def render() -> None:
         st.error(f"Unable to load the team dashboard: {exc}")
         return
 
-    # Tournament context sits above the selected franchise, matching the reference layout.
-    st.subheader("IPL tournament at a glance")
+    # Tournament overview: five compact cards across the top of the page.
+    st.subheader("Overall IPL tournament")
     _metric_row([
         ("Teams represented", int(tournament["total_teams"])),
         ("Seasons", int(tournament["total_seasons"])),
         ("Unique champions", int(tournament["unique_champions"])),
         ("Teams in latest season", int(tournament["active_teams"])),
         ("Latest champion", tournament["defending_champion"] or "Unavailable"),
-    ], columns=5)
+    ])
 
     st.divider()
-    selectors = st.columns([1.15, 1])
-    selected_team = selectors[0].selectbox("Select IPL team", teams)
-    selected_season = selectors[1].selectbox("Season deep-dive", ["All seasons", *seasons[::-1]])
+
+    # Keep both selectors together, directly above the two analytical panels.
+    selector_team, selector_season = st.columns([1.15, 1])
+    selected_team = selector_team.selectbox("Select IPL team", teams)
+    season_options = ["All seasons", *seasons[::-1]]
+    selected_season = selector_season.selectbox(
+        "Select season",
+        season_options,
+        index=1 if len(season_options) > 1 else 0,
+    )
     season_value = None if selected_season == "All seasons" else int(selected_season)
 
     try:
@@ -369,149 +401,174 @@ def render() -> None:
         st.error(f"Unable to calculate the selected team's record: {exc}")
         return
 
-    st.subheader(f"{selected_team} — all-time franchise record")
-    _metric_row([
-        ("Seasons played", int(history["seasons_played"] or 0)),
-        ("IPL titles", int(history["titles_won"] or 0)),
-        ("Matches", int(history["matches_played"] or 0)),
-        ("Won", int(history["won"] or 0)),
-        ("Win %", f'{float(history["win_percentage"] or 0):.1f}%'),
-    ], columns=5)
-    _metric_row([
-        ("Lost", int(history["lost"] or 0)),
-        ("Tied", int(history["tied"] or 0)),
-        ("No result", int(history["no_result"] or 0)),
-        ("Avg. team innings score", f'{float(history["avg_innings_score"] or 0):.1f}'),
-        ("Super-over matches", int(history["super_over_matches"] or 0)),
-    ], columns=5)
+    # Side-by-side franchise history and selected-season performance.
+    historical_panel, seasonal_panel = st.columns([1.15, 1], gap="large")
 
-    # Historical charts describe this franchise only; they are not a league-wide ranking.
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Runs scored by season")
-        if not trend.empty:
-            fig = go.Figure(go.Scatter(
-                x=trend["season"], y=trend["runs_scored"], mode="lines+markers",
-                line=dict(width=2), name="Runs",
-                hovertemplate="Season %{x}<br>Runs %{y:,}<extra></extra>",
-            ))
-            fig.update_layout(height=300, margin=dict(l=15, r=15, t=15, b=15),
-                              xaxis_title="Season", yaxis_title="Runs")
-            st.plotly_chart(fig, use_container_width=True)
-    with right:
-        st.subheader("Wickets taken by season")
-        if not trend.empty:
-            fig = go.Figure(go.Scatter(
-                x=trend["season"], y=trend["wickets_taken"], mode="lines+markers",
-                line=dict(width=2), name="Wickets",
-                hovertemplate="Season %{x}<br>Wickets %{y:,}<extra></extra>",
-            ))
-            fig.update_layout(height=300, margin=dict(l=15, r=15, t=15, b=15),
-                              xaxis_title="Season", yaxis_title="Wickets")
-            st.plotly_chart(fig, use_container_width=True)
+    with historical_panel:
+        with st.container(border=True):
+            st.subheader(f"{selected_team} — all-time record")
+            _metric_row([
+                ("Seasons played", int(history["seasons_played"] or 0)),
+                ("IPL titles", int(history["titles_won"] or 0)),
+                ("Matches", int(history["matches_played"] or 0)),
+            ])
+            _metric_row([
+                ("Wins", int(history["won"] or 0)),
+                ("Losses", int(history["lost"] or 0)),
+                ("Win rate", f'{float(history["win_percentage"] or 0):.1f}%'),
+            ])
+            _metric_row([
+                ("Ties", int(history["tied"] or 0)),
+                ("No results", int(history["no_result"] or 0)),
+                ("Super-over matches", int(history["super_over_matches"] or 0)),
+            ])
+            _metric_row([
+                ("Avg. runs per innings", f'{float(history["avg_innings_score"] or 0):.1f}'),
+                ("Avg. wickets lost", f'{float(history["avg_wickets_lost"] or 0):.2f}'),
+            ])
 
-    left, right = st.columns([1, 1.6])
-    with left:
+    with seasonal_panel:
+        with st.container(border=True):
+            label = "All seasons" if season_value is None else str(season_value)
+            st.subheader(f"Season performance — {label}")
+            if season_record is None:
+                st.info("Select a season to see its performance summary.")
+            else:
+                _metric_row([
+                    ("Matches", int(season_record["matches_played"] or 0)),
+                    ("Wins", int(season_record["wins"] or 0)),
+                    ("Losses", int(season_record["losses"] or 0)),
+                ])
+                _metric_row([
+                    ("Win rate", f'{float(season_record["win_percentage"] or 0):.1f}%'),
+                    ("Playoff matches", int(season_record["playoff_matches"] or 0)),
+                    ("IPL champion", "Yes" if int(season_record["champion"] or 0) else "No"),
+                ])
+                _metric_row([
+                    ("Runs scored", f'{int(season_record["total_runs"] or 0):,}'),
+                    ("Wickets taken", int(season_record["wickets_taken"] or 0)),
+                ])
+                _metric_row([
+                    ("Ties", int(season_record["ties"] or 0)),
+                    ("No results", int(season_record["no_results"] or 0)),
+                ])
+
+    st.divider()
+
+    # Match the reference's balanced chart grid without fabricating unavailable metrics.
+    chart_left, chart_right = st.columns(2, gap="large")
+    with chart_left:
+        _trend_chart(trend, "runs_scored", "Runs scored by season", "Runs")
+        _trend_chart(trend, "wickets_taken", "Wickets taken by season", "Wickets")
+
+    with chart_right:
+        if season_value is None:
+            st.info("Choose a season to display match-by-match comparisons.")
+        elif season_match_performance is None or season_match_performance.empty:
+            st.info("No match-level innings data is available for this season.")
+        else:
+            st.subheader("Runs scored vs opponent")
+            figure = go.Figure()
+            figure.add_bar(
+                x=season_match_performance["match_id"],
+                y=season_match_performance["team_runs"],
+                name="Team runs",
+            )
+            figure.add_bar(
+                x=season_match_performance["match_id"],
+                y=season_match_performance["opponent_runs"],
+                name="Opponent runs",
+            )
+            figure.update_layout(
+                barmode="group",
+                height=285,
+                margin=dict(l=12, r=12, t=48, b=12),
+                xaxis_title="Match ID",
+                yaxis_title="Runs",
+            )
+            st.plotly_chart(figure, use_container_width=True)
+
+            st.subheader("Wickets taken vs lost")
+            figure = go.Figure()
+            figure.add_bar(
+                x=season_match_performance["match_id"],
+                y=season_match_performance["wickets_taken"],
+                name="Wickets taken",
+            )
+            figure.add_bar(
+                x=season_match_performance["match_id"],
+                y=season_match_performance["wickets_lost"],
+                name="Wickets lost",
+            )
+            figure.update_layout(
+                barmode="group",
+                height=285,
+                margin=dict(l=12, r=12, t=48, b=12),
+                xaxis_title="Match ID",
+                yaxis_title="Wickets",
+            )
+            st.plotly_chart(figure, use_container_width=True)
+
+    st.divider()
+
+    # Bottom row: all-time outcomes beside the season-by-season record.
+    outcomes_panel, season_table_panel = st.columns([1, 1.6], gap="large")
+    with outcomes_panel:
         st.subheader("All-time match outcomes")
-        outcomes = [
+        outcome_values = [
             ("Won", int(history["won"] or 0)),
             ("Lost", int(history["lost"] or 0)),
             ("Tied", int(history["tied"] or 0)),
             ("No result", int(history["no_result"] or 0)),
         ]
-        fig = go.Figure(go.Pie(
-            labels=[x[0] for x in outcomes], values=[x[1] for x in outcomes],
-            hole=0.58, textinfo="label+percent",
-        ))
-        fig.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10),
-                          showlegend=False)
-        st.plotly_chart(fig, use_container_width=True)
+        figure = go.Figure(
+            go.Pie(
+                labels=[item[0] for item in outcome_values],
+                values=[item[1] for item in outcome_values],
+                hole=0.58,
+                textinfo="label+percent",
+            )
+        )
+        figure.update_layout(
+            height=310,
+            margin=dict(l=10, r=10, t=20, b=10),
+            showlegend=False,
+        )
+        st.plotly_chart(figure, use_container_width=True)
 
-    with right:
+    with season_table_panel:
         st.subheader("Season-by-season team record")
-        if not trend.empty:
+        if trend.empty:
+            st.info("No season records are available.")
+        else:
             display = trend.rename(columns={
-                "season": "Season", "matches": "Matches", "wins": "Wins",
-                "runs_scored": "Runs scored", "wickets_taken": "Wickets taken",
-                "win_percentage": "Win %",
+                "season": "Season",
+                "matches": "Matches",
+                "wins": "Wins",
+                "runs_scored": "Runs scored",
+                "wickets_taken": "Wickets taken",
+                "win_percentage": "Win rate (%)",
             })
             st.dataframe(display, hide_index=True, use_container_width=True)
 
     st.divider()
-    st.subheader("Selected-season performance")
-    if season_value is None:
-        st.info("Choose a season above to display its match-level deep dive.")
-    else:
-        _metric_row([
-            ("Matches played", int(season_record["matches_played"] or 0)),
-            ("Won", int(season_record["wins"] or 0)),
-            ("Lost", int(season_record["losses"] or 0)),
-            ("Win %", f'{float(season_record["win_percentage"] or 0):.1f}%'),
-            ("Playoff matches", int(season_record["playoff_matches"] or 0)),
-        ], columns=5)
-        _metric_row([
-            ("Runs scored", f'{int(season_record["total_runs"] or 0):,}'),
-            ("Wickets taken", int(season_record["wickets_taken"] or 0)),
-            ("Tied", int(season_record["ties"] or 0)),
-            ("No result", int(season_record["no_results"] or 0)),
-            ("Season champion", "Yes" if int(season_record["champion"] or 0) else "No"),
-        ], columns=5)
-
-        if not season_match_performance.empty:
-            # Compare the selected team's innings with the opposition match by match.
-            left, right = st.columns(2)
-            with left:
-                st.subheader("Runs scored vs conceded by match")
-                fig = go.Figure()
-                fig.add_bar(
-                    x=season_match_performance["match_id"],
-                    y=season_match_performance["team_runs"],
-                    name="Team runs",
-                )
-                fig.add_bar(
-                    x=season_match_performance["match_id"],
-                    y=season_match_performance["opponent_runs"],
-                    name="Opponent runs",
-                )
-                fig.update_layout(
-                    barmode="group", height=320,
-                    margin=dict(l=15, r=15, t=15, b=15),
-                    xaxis_title="Match", yaxis_title="Runs",
-                )
-                st.plotly_chart(fig, use_container_width=True)
-            with right:
-                st.subheader("Wickets taken vs lost by match")
-                fig = go.Figure()
-                fig.add_bar(
-                    x=season_match_performance["match_id"],
-                    y=season_match_performance["wickets_taken"],
-                    name="Wickets taken",
-                )
-                fig.add_bar(
-                    x=season_match_performance["match_id"],
-                    y=season_match_performance["wickets_lost"],
-                    name="Wickets lost",
-                )
-                fig.update_layout(
-                    barmode="group", height=320,
-                    margin=dict(l=15, r=15, t=15, b=15),
-                    xaxis_title="Match", yaxis_title="Wickets",
-                )
-                st.plotly_chart(fig, use_container_width=True)
-
     st.subheader("Match log")
     if matches.empty:
-        st.info("No matches found for this team and selection.")
+        st.info("No matches found for this team and season selection.")
     else:
         log = matches.rename(columns={
-            "match_id": "Match ID", "match_date": "Date", "venue": "Venue",
-            "opponent": "Opponent", "result": "Result",
-            "event_stage": "Event stage", "winner": "Winner",
+            "match_id": "Match ID",
+            "match_date": "Date",
+            "venue": "Venue",
+            "opponent": "Opponent",
+            "result": "Result",
+            "event_stage": "Tournament stage",
+            "winner": "Winner",
         })
         st.dataframe(log, hide_index=True, use_container_width=True)
 
     st.caption(
-        "Historical franchise names are consolidated for display. Win percentage is "
-        "wins divided by matches played; ties and no-results remain separate. "
-        "Playoff counts use Cricsheet's explicit event_stage field."
+        "Historical franchise names are consolidated for display. Win rate is wins "
+        "divided by matches played; ties and no-results remain separate. "
+        "Playoff matches use Cricsheet's event-stage field."
     )

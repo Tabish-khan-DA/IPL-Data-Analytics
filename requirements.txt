@@ -1,2 +1,4 @@
 # Runtime dependencies for the IPL data platform.
 duckdb>=1.4.0,<2.0.0
+streamlit>=1.40.0,<2.0.0
+pandas>=2.2.0,<4.0.0

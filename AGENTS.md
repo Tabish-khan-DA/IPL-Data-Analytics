@@ -43,8 +43,10 @@ Both applications consume the same curated data and shared metric definitions.
 - Raw extraction is not cleaning or analytical transformation. Do not apply business rules, normalize names, infer missing values, filter records, or deduplicate source events during raw ingestion.
 - Ingestion must be idempotent: reuse the existing raw database, skip unchanged source files, and insert or update only new or changed source files.
 - Maintain a schema-version ledger so an existing JSON-only raw database can be backfilled into the `raw_*` extraction tables without requiring another archive download when the local source cache is valid.
-- Cleaning and transformation are performed by the user in notebooks, reading from raw and writing approved results to `data/curated/curated_ipl.duckdb`.
-- Notebooks are the workspace for exploration, profiling, cleaning, validation, feature engineering, and analysis. Do not silently apply cleaning rules without inspecting the actual data and documenting the rationale.
+- Notebooks are the workspace for exploration, profiling, testing candidate cleaning rules, validation, feature engineering, and analysis. Do not silently apply cleaning rules without inspecting the actual data and documenting the rationale.
+- Approved, repeatable production cleaning and transformation rules must live in reusable pipeline modules so historical and newly ingested data pass through the same logic. Notebooks document and validate the investigation; notebook-only transformations are not the production refresh mechanism.
+- `pipelines/transformation/curate.py` is the curated-build orchestration entry point. Keep it focused on coordinating transformations, transactions, and validation; move cohesive domain-specific cleaning/transformation logic into focused modules as the rules are established. Do not create a monolithic miscellaneous `cleaning.py` or premature abstractions.
+- The intended responsibilities and future incremental-refresh design are documented in `docs/decisions/data-pipeline-responsibilities-and-refresh.md`.
 - Streamlit and Tableau read analysis-ready data from the curated database, not directly from raw JSON.
 - Keep exactly one top-level `notebooks/` folder. Do not create subfolders inside it unless explicitly requested.
 

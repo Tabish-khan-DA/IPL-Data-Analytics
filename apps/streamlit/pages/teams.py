@@ -231,7 +231,7 @@ SELECT
 FROM team_matches m
 LEFT JOIN team_runs r ON r.match_key = m.match_key
 LEFT JOIN opponent_wickets w ON w.match_key = m.match_key
-GROUP BY season
+GROUP BY 1
 ORDER BY season
 """
 

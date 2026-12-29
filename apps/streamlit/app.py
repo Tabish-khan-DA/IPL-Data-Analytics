@@ -1,14 +1,9 @@
-"""Main entry point for the IPL Streamlit analytics application.
-
-Run from the repository root with:
-    streamlit run apps/streamlit/app.py
-"""
+"""Main entry point for the IPL Streamlit analytics application."""
 from pathlib import Path
 import sys
 
 import streamlit as st
 
-# Add the repository root so the app can import its own page and service modules.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -25,18 +20,14 @@ st.set_page_config(
 st.sidebar.title("🏏 IPL Analytics")
 st.sidebar.caption("Cricsheet-powered analysis")
 
-page = st.sidebar.radio(
-    "Explore",
-    ["Overview", "Teams", "Players", "Team vs Team", "Match Analysis"],
-    label_visibility="collapsed",
+navigation = st.navigation(
+    [
+        st.Page(overview.render, title="Overview", default=True),
+        st.Page(teams.render, title="Teams"),
+        st.Page(players.render, title="Players"),
+        st.Page(head_to_head.render, title="Team vs Team"),
+        st.Page(match_analysis.render, title="Match Analysis"),
+    ],
+    position="sidebar",
 )
-
-# Keep navigation in one Streamlit application; each section owns its page rendering.
-pages = {
-    "Overview": overview.render,
-    "Teams": teams.render,
-    "Players": players.render,
-    "Team vs Team": head_to_head.render,
-    "Match Analysis": match_analysis.render,
-}
-pages[page]()
+navigation.run()

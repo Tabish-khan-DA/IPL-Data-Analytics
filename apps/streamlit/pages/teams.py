@@ -115,7 +115,7 @@ def render() -> None:
             """
         )["season"].astype(int).tolist()
 
-        filters = st.columns([2, 1])
+        filters = st.columns(2, gap="large")
         selected_team = filters[0].selectbox("Select team", team_options)
         selected_season = filters[1].selectbox("Select season", ["All seasons", *years])
         season_value = None if selected_season == "All seasons" else int(selected_season)
@@ -152,30 +152,35 @@ def render() -> None:
         metric_columns[index % 4].metric(label, value)
 
     if not season_trend.empty:
-        st.subheader("Season-by-season performance")
-        chart = go.Figure()
-        chart.add_trace(
-            go.Bar(
-                x=season_trend["season"],
-                y=season_trend["wins"],
-                name="Wins",
-                customdata=season_trend[["matches_played", "losses", "ties", "no_results"]],
-                hovertemplate=(
-                    "Season %{x}<br>Wins: %{y}<br>Matches: %{customdata[0]}"
-                    "<br>Losses: %{customdata[1]}<br>Ties: %{customdata[2]}"
-                    "<br>No results: %{customdata[3]}<extra></extra>"
-                ),
+        # A season trend is meaningful only when more than one season is selected.
+        if season_value is None:
+            st.subheader("Season-by-season performance")
+            chart = go.Figure()
+            chart.add_trace(
+                go.Bar(
+                    x=season_trend["season"],
+                    y=season_trend["wins"],
+                    name="Wins",
+                    customdata=season_trend[
+                        ["matches_played", "losses", "ties", "no_results"]
+                    ],
+                    hovertemplate=(
+                        "Season %{x}<br>Wins: %{y}<br>Matches: %{customdata[0]}"
+                        "<br>Losses: %{customdata[1]}<br>Ties: %{customdata[2]}"
+                        "<br>No results: %{customdata[3]}<extra></extra>"
+                    ),
+                )
             )
-        )
-        chart.update_layout(
-            xaxis_title="IPL season",
-            yaxis_title="Matches won",
-            yaxis=dict(dtick=1, rangemode="tozero"),
-            hovermode="x unified",
-            legend_title_text="Metric",
-            margin=dict(l=20, r=20, t=30, b=20),
-        )
-        st.plotly_chart(chart, use_container_width=True)
+            chart.update_layout(
+                xaxis_title="IPL season",
+                yaxis_title="Matches won",
+                yaxis=dict(dtick=1, rangemode="tozero"),
+                hovermode="x unified",
+                showlegend=False,
+                margin=dict(l=20, r=20, t=25, b=20),
+                height=420,
+            )
+            st.plotly_chart(chart, use_container_width=True)
 
         st.subheader("Season record")
         display = season_trend.rename(

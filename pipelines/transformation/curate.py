@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS dim_match (
     event_match_number INTEGER,
     event_stage VARCHAR,
     player_of_match_json JSON,
-    source_sha256 VARCHAR
+    source_sha256 VARCHAR,
+    eliminator_team_key BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS bridge_match_team (
@@ -217,6 +218,89 @@ def migrate_event_stage(curated_database_path: str | Path) -> dict[str, int]:
             "total_matches": int(result[0]),
             "matches_with_stage": int(result[1]),
             "matches_without_stage": int(result[0] - result[1]),
+        }
+    except Exception:
+        try:
+            connection.execute("ROLLBACK")
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
+
+
+
+def migrate_super_over_outcomes(curated_database_path: str | Path) -> dict[str, int]:
+    """Add Cricsheet's recorded super-over winner to an existing curated database.
+
+    This targeted, repeatable migration only adds/updates dim_match.eliminator_team_key.
+    It reads the preserved source_match.raw_json and resolves the source team name
+    through the project's canonical team identity mapping; it never rebuilds core
+    curated tables or touches the raw database.
+    """
+    curated_path = Path(curated_database_path).expanduser().resolve()
+    if not curated_path.is_file():
+        raise FileNotFoundError(f"Curated DuckDB not found: {curated_path}")
+
+    connection = duckdb.connect(str(curated_path))
+    try:
+        available = {
+            row[0] for row in connection.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        missing = {"dim_match", "dim_team", "source_match"} - available
+        if missing:
+            raise RuntimeError(
+                f"Curated database is missing required tables: {sorted(missing)}"
+            )
+
+        connection.execute("BEGIN TRANSACTION")
+        connection.execute(
+            "ALTER TABLE dim_match ADD COLUMN IF NOT EXISTS eliminator_team_key BIGINT"
+        )
+        team_keys = {
+            str(name): int(key)
+            for key, name in connection.execute(
+                "SELECT team_key, team_name FROM dim_team"
+            ).fetchall()
+        }
+        source_rows = connection.execute(
+            "SELECT match_id, raw_json FROM source_match"
+        ).fetchall()
+
+        updates = []
+        unresolved = 0
+        matches_with_eliminator = 0
+        for match_id, raw_json in source_rows:
+            payload = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+            outcome = _as_dict(_as_dict(payload).get("info", {}).get("outcome"))
+            source_winner = outcome.get("eliminator")
+            team_key = None
+            if source_winner:
+                matches_with_eliminator += 1
+                canonical_name = canonical_team_name(str(source_winner))
+                team_key = team_keys.get(canonical_name)
+                if team_key is None:
+                    unresolved += 1
+            updates.append((team_key, str(match_id)))
+
+        connection.executemany(
+            "UPDATE dim_match SET eliminator_team_key = ? WHERE match_id = ?",
+            updates,
+        )
+        if unresolved:
+            raise RuntimeError(
+                f"Could not resolve {unresolved} Cricsheet eliminator team name(s) "
+                "against dim_team; transaction rolled back."
+            )
+        connection.execute("COMMIT")
+        return {
+            "matches_read": len(source_rows),
+            "matches_with_eliminator": matches_with_eliminator,
+            "matches_without_eliminator": len(source_rows) - matches_with_eliminator,
+            "unresolved_eliminators": unresolved,
         }
     except Exception:
         try:
@@ -476,6 +560,12 @@ def build_curated_database(
             event = _as_dict(info.get("event"))
             pom = _as_list(info.get("player_of_match"))
             winner_key = team_key.get(canonical_team_name(outcome["winner"])) if outcome.get("winner") else None
+            # Cricsheet records a super-over winner separately as outcome.eliminator.
+            # Resolve it through the same canonical team identity mapping as match winners.
+            eliminator_key = (
+                team_key.get(canonical_team_name(outcome["eliminator"]))
+                if outcome.get("eliminator") else None
+            )
             toss_winner_key = team_key.get(canonical_team_name(toss["winner"])) if toss.get("winner") else None
             dim_match_rows.append((
                 mk, mid, record["source_file"], _date(info.get("dates")),
@@ -486,7 +576,7 @@ def build_curated_database(
                 toss.get("decision"), winner_key, outcome.get("result"),
                 outcome.get("method"), margin.get("runs"), margin.get("wickets"),
                 event.get("name"), event.get("match_number"), event.get("stage"),
-                _json_text(pom), record["sha"],
+                _json_text(pom), record["sha"], eliminator_key,
             ))
             source_rows.append((
                 mid, record["source_file"], record["sha"], record["loaded_at"],
@@ -573,7 +663,7 @@ def build_curated_database(
                 delivery_rows.extend(deliveries)
 
         out.executemany(
-            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 23) + ")",
+            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 24) + ")",
             dim_match_rows,
         )
         out.executemany(

@@ -15,7 +15,7 @@ ORDER BY team
 SEASON_OPTIONS_SQL = """
 SELECT DISTINCT season
 FROM fact_team_season_performance
-ORDER BY season DESC
+ORDER BY TRY_CAST(REGEXP_EXTRACT(CAST(season AS VARCHAR), '^[0-9]{4}') AS INTEGER) DESC, season DESC
 """
 
 ALL_TIME_SQL = """
@@ -123,7 +123,7 @@ def render() -> None:
 
     try:
         teams = query_curated_database(TEAM_OPTIONS_SQL)["team"].tolist()
-        seasons = query_curated_database(SEASON_OPTIONS_SQL)["season"].astype(int).tolist()
+        seasons = query_curated_database(SEASON_OPTIONS_SQL)["season"].astype(str).tolist()
     except Exception as exc:
         st.error(f"Team analytics tables are unavailable. Build them first: {exc}")
         return
@@ -135,7 +135,7 @@ def render() -> None:
     selected_team = team_col.selectbox("Team", teams)
     season_choices = ["All seasons", *seasons]
     selected_season = season_col.selectbox("Season", season_choices, index=0)
-    season_value = None if selected_season == "All seasons" else int(selected_season)
+    season_value = None if selected_season == "All seasons" else str(selected_season)
 
     try:
         all_time = query_curated_database(ALL_TIME_SQL, [selected_team]).iloc[0]

@@ -4,7 +4,7 @@
 
 Use a **small analytical star schema** in `data/curated/curated_ipl.duckdb`.
 
-The notebook remains the place where the user inspects, transforms, validates, and writes curated data. This document describes the target structure; it does not run a pipeline or create the database.
+The notebooks remain the workspace for inspecting source data, testing transformation rules, and validating results. Approved repeatable transformations belong in shared pipeline modules; `curate.py` orchestrates curated database builds. This document describes the curated structure and does not itself run a pipeline.
 
 The design deliberately starts with the core match, player, innings, and delivery data. Add derived tables only when a real analytical requirement justifies them.
 
@@ -91,7 +91,7 @@ Partnerships, fall-of-wickets summaries, phase analysis, and leaderboards can be
 ## Notebook implementation sequence
 
 1. Inspect the actual raw table schemas and row counts; do not assume a column exists based only on its name.
-2. Confirm the source-to-target mapping and identity-resolution rules.
+2. Confirm the source-to-target mapping and identity-resolution rules. Historical IPL franchise aliases are applied through `pipelines/transformation/team_identity.py`; raw source names remain unchanged in the preserved JSON.
 3. Create the 10 curated tables in a transaction.
 4. Load dimensions and bridges before facts.
 5. Transform every available match, not just the sample match used during exploration.

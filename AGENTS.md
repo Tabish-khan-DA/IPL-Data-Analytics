@@ -113,3 +113,89 @@ Both applications consume the same curated data and shared metric definitions.
 - Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result.
 - Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result.
 - If the repository's default branch or remote name is verified to differ from `main` or `origin`, adapt the command to the verified values rather than guessing.
+
+
+## 14. Active project memory — curated IPL database and Team analytics
+
+This section is temporary project working memory. Keep it current throughout the project. Read it before every repository change. The user may remove it after project completion.
+
+### Curated database contract (verified from the current curation DDL)
+
+The curated DuckDB is `data/curated/curated_ipl.duckdb`. It is derived from, and must never overwrite, `data/raw/raw_ipl.duckdb`. Core curated tables currently defined by `pipelines/transformation/curate.py`:
+
+- `dim_match`: one row per match; match identity, date, season, venue, toss, winner, outcome, margin, event and stage.
+- `dim_team`: canonical analytical team identity.
+- `dim_venue`: venue identity and display name.
+- `dim_person`: Cricsheet person identity and display name.
+- `bridge_match_team`: team participation and source order per match.
+- `bridge_match_person_role`: players, officials and awards associated with matches.
+- `fact_innings`: one row per match innings; batting team, total/batter/extras/penalty runs, wickets, legal balls, super-over flag and target.
+- `fact_delivery`: one row per delivery; batter/bowler/person keys, runs, extras, legal-ball flag and preserved delivery JSON.
+- `fact_wicket`: one row per wicket event; dismissed player, dismissal kind, fielders and preserved wicket JSON.
+- `source_match`: source file, checksum, load timestamp and complete original match JSON.
+
+Existing views: `vw_match_overview` and `vw_innings_scorecard`.
+
+Historical team aliases currently applied in production curation by `pipelines/transformation/team_identity.py`:
+- Delhi Daredevils → Delhi Capitals
+- Kings XI Punjab → Punjab Kings
+- Royal Challengers Bangalore → Royal Challengers Bengaluru
+- Rising Pune Supergiant → Rising Pune Supergiants
+
+Do not assume that a local curated database has been rebuilt after a code change. Code changes and database migrations/builds are separate. Never run a full curated rebuild without explicit user authorization and a verified backup/rollback plan.
+
+### Team analytics deliverable and grain
+
+The user requires actual reusable analytical tables, not dashboard-only ad hoc SQL. The intended derived tables are:
+
+1. `fact_team_match_performance`: exactly one row per team per match. Includes match/team/opponent keys, season/date/stage, result, regular-innings runs scored, wickets lost, legal balls faced, runs conceded, legal balls bowled, wickets taken, economy rate, and super-over played/won/lost/tied flags and scores.
+2. `fact_team_season_performance`: exactly one row per team per season, aggregated from the match table. Includes matches, wins/losses/ties/no-results, total runs, wickets lost/taken, runs conceded, legal balls, average runs per innings, win/loss percentages, economy rate, run rate, super-over played/won/lost/tied, furthest tournament stage and champion flag.
+
+Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It is intended to replace only the two derived analytics tables transactionally. It must not modify core curated tables or raw data. Run and validate it against the user's actual curated DB before claiming the tables exist or that the builder works. Current code has not yet been executed against the user's database; SQL/runtime validation remains outstanding.
+
+### Metric definitions and caveats
+
+- Team-match grain is one row for each participating team in each match; IPL matches normally have two team rows.
+- Regular match totals exclude super-over innings. Super-over statistics are separate.
+- Match result categories are WIN, LOSS, TIE, NO RESULT, UNKNOWN. Do not label ties as draws.
+- Win percentage = wins / matches played × 100; loss percentage = losses / matches played × 100. Keep ties/no-results visible; do not silently remove them from the denominator.
+- Bowling economy = bowler-charged runs conceded × 6 / legal balls bowled. Byes, leg-byes and penalty runs are excluded from bowler-charged runs. Do not sum economy rates; aggregate numerator and denominator first.
+- Runs per match / average runs per innings must state the unit clearly. Team innings averages should not be mislabeled as average match score.
+- Wickets taken currently use opponent innings wicket totals; this represents wickets lost by the opponent, not necessarily bowler-credited wickets. If the dashboard needs bowler-credited wickets, derive them from dismissal kinds in `fact_wicket` with a documented exclusion rule.
+- Super-over score comparison currently aggregates each team's super-over innings within a match. This needs validation against all super-over matches, especially matches with multiple super-over rounds. Do not claim fully verified super-over outcomes until this edge case is checked.
+- Furthest stage must use an explicit ordered mapping, not alphabetic MAX. Validate the stage labels present in actual Cricsheet records and refine the mapping if needed.
+- A team is champion only if it wins a match whose event stage is Final.
+- Do not invent a metric called “total economy”; economy is a rate. Use economy rate and show its numerator/denominator basis.
+
+### Team dashboard requirements from the user
+
+All-time selected-team summary:
+- seasons played, IPL titles, matches played, wins, losses, ties/no-results, win percentage;
+- average runs per innings / scoring, wickets taken, average economy rate;
+- super overs played, won, lost (and tied if applicable);
+- season trend charts for runs scored and wickets taken.
+
+Selected-season summary:
+- matches, wins, losses, win percentage, loss percentage, ties, no-results;
+- super overs played/won/lost;
+- furthest round/stage reached and champion yes/no;
+- total runs, wickets taken, economy rate and scoring average/rate;
+- a meaningful match-level table. Do not reintroduce meaningless match-ID charts or “wickets taken vs wickets lost” charts without a user-approved analytical question.
+
+The existing `apps/streamlit/pages/teams.py` is not yet compliant. It contains duplicated SQL and charts the user explicitly criticized. Refactor it to read the derived analytical tables after those tables have been runtime-validated. Do not add arbitrary charts or decorative KPI cards. The user wants data-first analysis and meaningful labels.
+
+### Required validation before completion
+
+- Compare row counts: team-match rows should equal the sum of team participations in `bridge_match_team`; team-season rows should equal distinct team-season combinations in team-match.
+- Assert unique `(match_key, team_key)` in team-match and unique `(team_key, season)` in team-season.
+- Check each match has expected team participation count and no unexpected null season/team keys.
+- Reconcile team runs and wickets to `fact_innings` by match and batting team, excluding super-over innings from regular totals.
+- Reconcile bowling legal balls and charged runs to `fact_innings` and `fact_delivery`.
+- Manually inspect every super-over match and validate winner/loss flags, including multiple super-over cases.
+- Validate champion and stage outputs against final-stage match records and actual stage labels.
+- Verify totals and sample teams/seasons in DuckDB before wiring UI.
+- Do not claim local or GitHub binary database contents were updated unless an actual database build/migration was run and its artifact is verified.
+
+### Working method
+
+Before each change: read this AGENTS.md, inspect the current GitHub files and relevant code, state the intended scope, implement only the approved task, validate, then verify the GitHub commit and file contents. Keep this section updated with verified schema changes, metric decisions, validation findings and remaining work. Never ask the user to upload a large database when the schema and code are already available in the repository; use the user's local environment for runtime validation only when direct database access is genuinely unavailable.

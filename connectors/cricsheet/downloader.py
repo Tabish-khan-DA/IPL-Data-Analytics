@@ -12,9 +12,11 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from src.paths import RAW_DATA_ROOT
+
 CRICSHEET_IPL_JSON_URL = "https://cricsheet.org/downloads/ipl_json.zip"
 # The raw folder contains the source archive, extracted JSON, manifest, and raw DuckDB.
-DEFAULT_DATA_ROOT = Path("data/raw")
+DEFAULT_DATA_ROOT = RAW_DATA_ROOT
 
 
 def _sha256_file(path: Path) -> str:

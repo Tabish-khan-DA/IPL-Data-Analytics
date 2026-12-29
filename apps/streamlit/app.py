@@ -1,8 +1,6 @@
 """Main entry point for the IPL Streamlit analytics application."""
 import streamlit as st
 
-from src.paths import PROJECT_ROOT  # Importing the shared module establishes the canonical root.
-
 from apps.streamlit.pages import overview, teams, players, head_to_head, match_analysis
 
 st.set_page_config(

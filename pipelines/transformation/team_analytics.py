@@ -14,7 +14,7 @@ CREATE TABLE fact_team_match_performance AS
 WITH match_teams AS (
     SELECT m.match_key, m.match_id, CAST(m.season AS VARCHAR) AS season,
            m.match_date, m.event_stage, m.winner_team_key, m.outcome_result,
-           bt.team_key, opponent.team_key AS opponent_team_key
+           m.eliminator_team_key, bt.team_key, opponent.team_key AS opponent_team_key
     FROM dim_match m
     JOIN bridge_match_team bt ON bt.match_key = m.match_key
     JOIN bridge_match_team opponent
@@ -45,17 +45,45 @@ bowling_innings AS (
     WHERE COALESCE(i.super_over, FALSE) = FALSE
     GROUP BY i.match_key, i.batting_team_key
 ),
-super_scores AS (
-    SELECT match_key, batting_team_key AS team_key, SUM(total_runs) AS super_over_runs
+super_innings AS (
+    SELECT match_key, innings_number, batting_team_key, total_runs,
+           ROW_NUMBER() OVER (
+             PARTITION BY match_key ORDER BY innings_number
+           ) AS super_innings_order
     FROM fact_innings
     WHERE COALESCE(super_over, FALSE) = TRUE
-    GROUP BY match_key, batting_team_key
+),
+super_round_scores AS (
+    -- Cricsheet stores super-over innings in sequence. Pair consecutive innings
+    -- into rounds so a second (or later) tie-breaker is not blended with round one.
+    SELECT match_key,
+           CAST(CEIL(super_innings_order / 2.0) AS INTEGER) AS super_over_round,
+           batting_team_key AS team_key,
+           SUM(total_runs) AS super_over_runs
+    FROM super_innings
+    GROUP BY match_key, super_over_round, batting_team_key
+),
+last_super_round AS (
+    SELECT match_key, MAX(super_over_round) AS final_super_over_round,
+           MAX(super_over_round) AS super_over_rounds
+    FROM super_round_scores
+    GROUP BY match_key
+),
+super_scores AS (
+    SELECT r.match_key, r.team_key, r.super_over_runs,
+           l.super_over_rounds
+    FROM super_round_scores r
+    JOIN last_super_round l
+      ON l.match_key = r.match_key
+     AND l.final_super_over_round = r.super_over_round
 ),
 super_match AS (
     SELECT mt.match_key, mt.team_key,
            COALESCE(own.super_over_runs, 0) AS team_super_over_runs,
            COALESCE(opp.super_over_runs, 0) AS opponent_super_over_runs,
-           (own.team_key IS NOT NULL OR opp.team_key IS NOT NULL) AS super_over_played
+           COALESCE(own.super_over_rounds, opp.super_over_rounds, 0) AS super_over_rounds,
+           (own.team_key IS NOT NULL OR opp.team_key IS NOT NULL) AS super_over_played,
+           mt.eliminator_team_key
     FROM match_teams mt
     LEFT JOIN super_scores own
       ON own.match_key = mt.match_key AND own.team_key = mt.team_key
@@ -80,10 +108,14 @@ SELECT mt.match_key, mt.match_id, mt.season, mt.match_date, mt.event_stage,
        CASE WHEN COALESCE(bi.legal_balls_bowled, 0) > 0
             THEN ROUND(6.0 * bi.bowler_runs_conceded / bi.legal_balls_bowled, 3)
             ELSE NULL END AS economy_rate,
-       sm.super_over_played, sm.team_super_over_runs, sm.opponent_super_over_runs,
-       CASE WHEN sm.super_over_played AND sm.team_super_over_runs > sm.opponent_super_over_runs THEN 1 ELSE 0 END AS super_over_won,
-       CASE WHEN sm.super_over_played AND sm.team_super_over_runs < sm.opponent_super_over_runs THEN 1 ELSE 0 END AS super_over_lost,
-       CASE WHEN sm.super_over_played AND sm.team_super_over_runs = sm.opponent_super_over_runs THEN 1 ELSE 0 END AS super_over_tied
+       sm.super_over_played, sm.super_over_rounds,
+       sm.team_super_over_runs, sm.opponent_super_over_runs,
+       -- Use Cricsheet's explicit eliminator winner for outcomes; score columns
+       -- show the final decisive round only, not sums across multiple rounds.
+       CASE WHEN sm.super_over_played AND sm.eliminator_team_key = mt.team_key THEN 1 ELSE 0 END AS super_over_won,
+       CASE WHEN sm.super_over_played AND sm.eliminator_team_key = mt.opponent_team_key THEN 1 ELSE 0 END AS super_over_lost,
+       CASE WHEN sm.super_over_played AND sm.eliminator_team_key IS NULL
+                  AND sm.team_super_over_runs = sm.opponent_super_over_runs THEN 1 ELSE 0 END AS super_over_tied
 FROM match_teams mt
 LEFT JOIN regular_innings ri ON ri.match_key = mt.match_key AND ri.team_key = mt.team_key
 LEFT JOIN bowling_innings bi ON bi.match_key = mt.match_key AND bi.batting_team_key = mt.opponent_team_key

@@ -12,6 +12,8 @@ from typing import Any
 
 import duckdb
 
+from pipelines.transformation.team_identity import canonical_team_name
+
 
 DDL = """
 CREATE TABLE IF NOT EXISTS dim_team (
@@ -320,7 +322,7 @@ def build_curated_database(
             payload = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
             info = _as_dict(payload.get("info"))
             mid = str(match_id)
-            teams = [str(x) for x in _as_list(info.get("teams")) if x]
+            teams = [canonical_team_name(str(x)) for x in _as_list(info.get("teams")) if x]
             team_names.update(teams)
             venue_name = info.get("venue")
             venue_registry = _as_dict(_as_dict(info.get("registry")).get("venues"))
@@ -363,7 +365,7 @@ def build_curated_database(
 
             # Gather all people that can appear in match-level roles and deliveries.
             for team, names in _as_dict(info.get("players")).items():
-                team_names.add(str(team))
+                team_names.add(canonical_team_name(str(team)))
                 for name in _as_list(names):
                     person_token(name, "player")
             for role, names in _as_dict(info.get("officials")).items():
@@ -473,8 +475,8 @@ def build_curated_database(
             margin = _as_dict(outcome.get("by"))
             event = _as_dict(info.get("event"))
             pom = _as_list(info.get("player_of_match"))
-            winner_key = team_key.get(outcome.get("winner"))
-            toss_winner_key = team_key.get(toss.get("winner"))
+            winner_key = team_key.get(canonical_team_name(outcome["winner"])) if outcome.get("winner") else None
+            toss_winner_key = team_key.get(canonical_team_name(toss["winner"])) if toss.get("winner") else None
             dim_match_rows.append((
                 mk, mid, record["source_file"], _date(info.get("dates")),
                 str(info.get("season")) if info.get("season") is not None else None,
@@ -497,7 +499,7 @@ def build_curated_database(
             for team, names in _as_dict(info.get("players")).items():
                 for order, name in enumerate(_as_list(names), start=1):
                     pk = resolve_person(record, name, "player")
-                    role_rows.append((mk, pk, team_key.get(str(team)), "player", "playing_xi", order))
+                    role_rows.append((mk, pk, team_key.get(canonical_team_name(str(team))), "player", "playing_xi", order))
             for role, names in _as_dict(info.get("officials")).items():
                 for order, name in enumerate(_as_list(names), start=1):
                     pk = resolve_person(record, name, f"official:{role}")
@@ -508,7 +510,8 @@ def build_curated_database(
 
             for innings_number, inning_value in enumerate(_as_list(record["payload"].get("innings")), start=1):
                 inning = _as_dict(inning_value)
-                batting_team_key = team_key.get(inning.get("team"))
+                batting_team = inning.get("team")
+                batting_team_key = team_key.get(canonical_team_name(batting_team)) if batting_team else None
                 deliveries = []
                 total_runs = batter_runs = extras_runs = legal_balls = 0
                 for over in _as_list(inning.get("overs")):

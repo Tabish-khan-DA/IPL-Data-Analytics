@@ -1,5 +1,13 @@
 """Main entry point for the IPL Streamlit analytics application."""
+from pathlib import Path
+import sys
+
 import streamlit as st
+
+# Bootstrap the repository import path from this file; actual data paths live in src.paths.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from apps.streamlit.pages import overview, teams, players, head_to_head, match_analysis
 

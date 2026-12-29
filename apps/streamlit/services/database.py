@@ -1,11 +1,8 @@
 """Read-only access to the curated IPL DuckDB database."""
-from pathlib import Path
-
 import duckdb
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-CURATED_DB_PATH = PROJECT_ROOT / "data" / "curated" / "curated_ipl.duckdb"
+from src.paths import CURATED_DATABASE_PATH
 
 
 def query_curated_database(sql: str, parameters: list | None = None) -> pd.DataFrame:
@@ -15,13 +12,13 @@ def query_curated_database(sql: str, parameters: list | None = None) -> pd.DataF
         FileNotFoundError: When the curated database has not been created.
         duckdb.Error: When the query or database operation fails.
     """
-    if not CURATED_DB_PATH.is_file():
+    if not CURATED_DATABASE_PATH.is_file():
         raise FileNotFoundError(
             "The curated IPL database was not found at "
-            f"{CURATED_DB_PATH}. Build data/curated/curated_ipl.duckdb first."
+            f"{CURATED_DATABASE_PATH}. Check the configured curated data location."
         )
 
-    connection = duckdb.connect(str(CURATED_DB_PATH), read_only=True)
+    connection = duckdb.connect(str(CURATED_DATABASE_PATH), read_only=True)
     try:
         if parameters is None:
             return connection.execute(sql).df()

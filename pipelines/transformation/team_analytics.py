@@ -12,7 +12,7 @@ import duckdb
 TEAM_MATCH_DDL = """
 CREATE TABLE fact_team_match_performance AS
 WITH match_teams AS (
-    SELECT m.match_key, m.match_id, CAST(m.season AS INTEGER) AS season,
+    SELECT m.match_key, m.match_id, CAST(m.season AS VARCHAR) AS season,
            m.match_date, m.event_stage, m.winner_team_key, m.outcome_result,
            bt.team_key, opponent.team_key AS opponent_team_key
     FROM dim_match m

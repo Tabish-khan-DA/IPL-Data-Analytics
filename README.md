@@ -102,3 +102,16 @@ python -m pipelines.ingestion.ingest --force
 ```
 
 The downloader uses Python's standard library. DuckDB is installed through `requirements.txt`. Retain Cricsheet's licence notice and provide the attribution required by the Open Data Commons Attribution License. The IPL archive contains all IPL match files currently published by Cricsheet; this may not represent every IPL match ever played.
+
+## Streamlit application
+
+The Streamlit application is a single app with sidebar navigation for Overview, Teams, Players, Team vs Team, and Match Analysis. It reads from the curated DuckDB database only.
+
+From the repository root, install dependencies and launch the app:
+
+```bash
+pip install -r requirements.txt
+streamlit run apps/streamlit/app.py
+```
+
+The curated database must exist at `data/curated/curated_ipl.duckdb`. The Teams page combines the approved historical franchise-name variants for display and calculates wins, losses, ties, no-results, and win percentage. Player, head-to-head, and match-analysis sections are navigation-ready placeholders; their metrics will be added after their definitions are validated.

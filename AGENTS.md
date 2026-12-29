@@ -151,7 +151,7 @@ The user requires actual reusable analytical tables, not dashboard-only ad hoc S
 1. `fact_team_match_performance`: exactly one row per team per match. Includes match/team/opponent keys, season/date/stage, result, regular-innings runs scored, wickets lost, legal balls faced, runs conceded, legal balls bowled, wickets taken, economy rate, and super-over played/won/lost/tied flags and scores.
 2. `fact_team_season_performance`: exactly one row per team per season, aggregated from the match table. Includes matches, wins/losses/ties/no-results, total runs, wickets lost/taken, runs conceded, legal balls, average runs per innings, win/loss percentages, economy rate, run rate, super-over played/won/lost/tied, furthest tournament stage and champion flag.
 
-Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It is intended to replace only the two derived analytics tables transactionally. It must not modify core curated tables or raw data. Run and validate it against the user's actual curated DB before claiming the tables exist or that the builder works. Current code has not yet been executed against the user's database; SQL/runtime validation remains outstanding.
+Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It replaces only the two derived analytics tables transactionally and leaves core curated tables/raw data untouched. The builder and dashboard consumer have been committed to GitHub. They have NOT yet been executed against the user's actual curated DuckDB; SQL/runtime validation and creation of the physical tables remain outstanding.
 
 ### Metric definitions and caveats
 
@@ -182,7 +182,7 @@ Selected-season summary:
 - total runs, wickets taken, economy rate and scoring average/rate;
 - a meaningful match-level table. Do not reintroduce meaningless match-ID charts or “wickets taken vs wickets lost” charts without a user-approved analytical question.
 
-The existing `apps/streamlit/pages/teams.py` is not yet compliant. It contains duplicated SQL and charts the user explicitly criticized. Refactor it to read the derived analytical tables after those tables have been runtime-validated. Do not add arbitrary charts or decorative KPI cards. The user wants data-first analysis and meaningful labels.
+The existing `apps/streamlit/pages/teams.py` has been rewritten to read the two derived analytical tables. It now presents all-time KPIs, selected-season KPIs, runs/wickets season trends, a season table and a match-level table. The page has NOT yet been run against the user's database; verify all columns and outputs after the table builder runs. Do not add arbitrary charts or decorative KPI cards. The user wants data-first analysis and meaningful labels.
 
 ### Required validation before completion
 

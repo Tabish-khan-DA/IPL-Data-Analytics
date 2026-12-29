@@ -151,7 +151,7 @@ The user requires actual reusable analytical tables, not dashboard-only ad hoc S
 1. `fact_team_match_performance`: exactly one row per team per match. Includes match/team/opponent keys, season/date/stage, result, regular-innings runs scored, wickets lost, legal balls faced, runs conceded, legal balls bowled, wickets taken, economy rate, and super-over played/won/lost/tied flags and scores.
 2. `fact_team_season_performance`: exactly one row per team per season, aggregated from the match table. Includes matches, wins/losses/ties/no-results, total runs, wickets lost/taken, runs conceded, legal balls, average runs per innings, win/loss percentages, economy rate, run rate, super-over played/won/lost/tied, furthest tournament stage and champion flag.
 
-Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It replaces only the two derived analytics tables transactionally and leaves core curated tables/raw data untouched. The builder and dashboard consumer have been committed to GitHub. The user executed the builder locally and validated the team-match and team-season grains and regular batting/bowling reconciliations. Super-over outcomes are now modelled using the Cricsheet eliminator winner and final-round scores; local migration and rerun validation remain outstanding.
+Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It replaces only the two derived analytics tables transactionally and leaves core curated tables/raw data untouched. The builder and dashboard consumer have been committed to GitHub. The user previously executed the builder locally and validated the team-match and team-season grains and regular batting/bowling reconciliations. The targeted `migrate_super_over_outcomes()` migration has now been executed successfully in the user's local curated database (1,243 matches read; 16 matches with eliminator; 1,227 without; zero unresolved eliminators). The team analytics builder was then rerun successfully (2,486 team-match rows; 166 team-season rows). Match `1216517` was locally checked: Mumbai Indians 11 runs and lost; Punjab Kings 15 runs and won; two super-over rounds. This is a sample validation only; all super-over matches still require reconciliation.
 
 ### Season label handling
 
@@ -204,3 +204,102 @@ The existing `apps/streamlit/pages/teams.py` has been rewritten to read the two 
 ### Working method
 
 Before each change: read this AGENTS.md, inspect the current GitHub files and relevant code, state the intended scope, implement only the approved task, validate, then verify the GitHub commit and file contents. Keep this section updated with verified schema changes, metric decisions, validation findings and remaining work. Never ask the user to upload a large database when the schema and code are already available in the repository; use the user's local environment for runtime validation only when direct database access is genuinely unavailable.
+
+
+## 15. Repository map — verified current GitHub main
+
+This section describes the current tracked project layout and the responsibilities verified from the files on GitHub. Empty placeholder folders containing only `.gitkeep` are reserved structure, not implemented functionality.
+
+### Project paths and responsibilities
+
+- `AGENTS.md`: governing project rules and active working memory.
+- `README.md`: project overview, repository layout, raw/curated data flow, setup, ingestion and Streamlit launch instructions.
+- `src/paths.py`: the single source of portable project, raw-data, curated-data and DuckDB paths. Import `PROJECT_ROOT`, `RAW_DATA_ROOT`, `CURATED_DATA_ROOT`, `RAW_DATABASE_PATH` and `CURATED_DATABASE_PATH` from here.
+- `connectors/cricsheet/downloader.py`: downloads and validates the Cricsheet IPL JSON archive, safely extracts archive members, and downloads/preserves the Cricsheet Register CSV files.
+- `connectors/sportradar/`: reserved placeholder only; Sportradar is not the selected provider and no integration is approved.
+- `pipelines/ingestion/ingest.py`: creates/updates the raw DuckDB, loads complete match JSON and source-preserving `raw_*` sections, loads all four Cricsheet Register datasets, tracks checksums/schema versions, and supports incremental/idempotent ingestion.
+- `pipelines/transformation/curate.py`: defines and builds the core curated dimensional/fact model from raw DuckDB; includes the targeted `migrate_super_over_outcomes()` migration that reads preserved `source_match.raw_json` and populates `dim_match.eliminator_team_key`. The raw DB is opened read-only. Do not run the full curated builder without explicit approval and a verified backup/rollback plan.
+- `pipelines/transformation/team_identity.py`: explicit historical franchise-name aliases and the `canonical_team_name()` function; no fuzzy matching.
+- `pipelines/transformation/team_analytics.py`: creates/replaces only `fact_team_match_performance` and `fact_team_season_performance` transactionally from core curated tables. It does not rebuild raw or core curated tables.
+- `apps/streamlit/app.py`: Streamlit application entry point and sidebar navigation.
+- `apps/streamlit/services/database.py`: shared read-only query access to the curated DuckDB.
+- `apps/streamlit/pages/overview.py`: high-level dataset coverage page.
+- `apps/streamlit/pages/teams.py`: team analytics page consuming the two derived team analytical tables.
+- `apps/streamlit/pages/players.py`: player-analysis placeholder; metric definitions and page implementation remain future work.
+- `apps/streamlit/pages/head_to_head.py`: team-versus-team placeholder; implementation remains future work.
+- `apps/streamlit/pages/match_analysis.py`: match-analysis placeholder; implementation remains future work.
+- `apps/streamlit/components/`, `apps/streamlit/assets/` and `apps/streamlit/tests/`: reserved Streamlit-specific locations; currently placeholders unless tracked files are added.
+- `apps/tableau/`: reserved locations for Tableau workbooks, data sources, dashboards, documentation and deployment; currently placeholder structure.
+- `analytics/calculations/`, `analytics/metrics/`, `analytics/semantic_layer/`: reserved shared analytical/semantic locations; currently placeholders. Do not assume a shared semantic layer is implemented.
+- `database/connections/`, `database/migrations/`, `database/queries/`, `database/schemas/`: reserved database asset locations; currently placeholders. Existing migration/build logic currently lives in the transformation module noted above.
+- `notebooks/understanding_and_cleaning_data.ipynb`: exploration, cleaning-rule investigation and transformation/validation work. The user has local uncommitted notebook changes; do not overwrite them.
+- `notebooks/testing_curated_db.ipynb`: curated-database inspection and testing notebook.
+- `docs/decisions/curated-database-design.md`: curated database design rationale.
+- `docs/decisions/data-pipeline-responsibilities-and-refresh.md`: responsibilities and refresh-design decisions.
+- `tests/connectors/test_cricsheet_downloader.py`, `tests/database/test_paths.py`, `tests/pipelines/test_ingest.py`: existing automated tests for downloader, paths and ingestion.
+- `config/`, `pipelines/orchestration/`, `scripts/`, and remaining test subfolders: reserved placeholders; do not imply orchestration, configuration, scripts or test suites exist beyond the files actually tracked.
+
+### Data directories
+
+- `data/raw/`: original Cricsheet IPL ZIP, extracted source JSON, manifests, Register CSVs and `raw_ipl.duckdb`. Treat all raw source assets as immutable source-of-truth inputs.
+- `data/curated/curated_ipl.duckdb`: curated DuckDB consumed by Streamlit/Tableau.
+- `data/curated/curated_ipl_before_team_consolidation.duckdb`: an existing historical database artifact in the repository. Its current purpose, provenance and retention need to be verified before any deletion or replacement.
+- The repository tree also contains tracked Python bytecode under one or more `__pycache__` paths. These are generated artifacts, but they are currently tracked; do not delete or untrack them as part of unrelated work. Any cleanup requires explicit scope and must preserve the user's hard rule about GitHub project completeness.
+
+## 16. Current curated database inventory and audit status
+
+### Local inventory observed by the user
+
+After the local super-over migration and team analytics build, the user queried `information_schema.tables` in their local `data/curated/curated_ipl.duckdb`. The reported inventory was 12 base tables and 2 views:
+
+**Dimensions**
+- `dim_match`
+- `dim_person`
+- `dim_team`
+- `dim_venue`
+
+**Bridge tables**
+- `bridge_match_person_role`
+- `bridge_match_team`
+
+**Core fact tables**
+- `fact_delivery`
+- `fact_innings`
+- `fact_wicket`
+
+**Derived team analytics tables**
+- `fact_team_match_performance`
+- `fact_team_season_performance`
+
+**Source lineage**
+- `source_match`
+
+**Views**
+- `vw_innings_scorecard`
+- `vw_match_overview`
+
+This is a snapshot of the user's local database after the migration/build, not proof that the binary `curated_ipl.duckdb` committed on GitHub contains the same latest state. The user's local curated database is modified in `git status`; do not overwrite it or claim the GitHub binary has been updated unless separately verified.
+
+### Architecture assessment — preliminary, not yet signed off
+
+The table names and roles indicate a dimensional model with a star-schema foundation and bridge tables for many-to-many participation/roles. It may be a hybrid dimensional design. Do not call it a confirmed pure star schema or snowflake schema until foreign-key-like relationships, table grains and dimension normalization are inspected. A bridge table does not by itself make a model a snowflake schema.
+
+The user has requested a deliberate curated-database architecture and storage audit before adding more analytics. The audit must cover:
+1. Every table's columns, data types, nullability and row count.
+2. Declared/implicit key relationships and table grain.
+3. Dimension normalization, repeated descriptive attributes and whether any dimensions are snowflaked.
+4. Fact-table overlap and whether derived facts intentionally duplicate calculations for dashboard performance.
+5. Source lineage/preservation requirements, especially `source_match.raw_json`; do not remove source payloads merely because fields also appear in typed columns.
+6. Column cardinality, null rates, data types, compression/storage footprint, and database file size.
+7. Views and their dependencies.
+8. The historical pre-consolidation database artifact and whether it is still required.
+
+Do not remove columns, tables, JSON payloads, historical artifacts or derived tables until the user has reviewed evidence and explicitly approved a specific change. Optimisation must preserve source information and analytical correctness. Redundancy can be intentional for lineage, reproducibility or query performance.
+
+### Latest local execution evidence
+
+- Targeted migration output: `matches_read=1243`, `matches_with_eliminator=16`, `matches_without_eliminator=1227`, `unresolved_eliminators=0`.
+- Team analytics builder output: `fact_team_match_performance=2486`, `fact_team_season_performance=166`.
+- Local sample validation for match `1216517`: Mumbai Indians final super-over round score 11, Punjab Kings 15; two rounds; Mumbai Indians lost and Punjab Kings won.
+- A prior source inspection found 17 matches with super-over innings, whereas the migration found 16 matches with an explicit eliminator. Reconcile the one-match difference before claiming complete super-over validation. Do not infer a winner where the source eliminator is absent.
+- The user has not yet supplied the full `information_schema.columns` output, table row-count/size profiling, relationship audit, or database file-size analysis. The database optimisation audit is therefore **not complete**.

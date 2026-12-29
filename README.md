@@ -77,6 +77,10 @@ The four original CSVs are preserved under \`data/raw/register/\`. Their rows ar
 
 Notebook work reads the raw database, inspects one table at a time, and applies documented cleaning and validation decisions. Approved analysis-ready tables are written to `data/curated/curated_ipl.duckdb`. Streamlit and Tableau read from the curated database, not directly from the original JSON files.
 
+## GitHub repository completeness (mandatory)
+
+**Everything belonging to this project must be stored in GitHub. Nothing is intentionally ignored or kept local-only.** This includes source code, notebooks, tests, documentation, raw and curated DuckDB databases, database backups, source archives, datasets, manifests, and generated project deliverables. The repository `.gitignore` intentionally contains no exclusion patterns. After creating or changing a file, verify it appears in `git status`, commit and push it, and confirm it is visible on GitHub `main`. Never assume that a file visible in a local editor has been uploaded. If GitHub's file-size limits or a legal/licensing restriction prevents direct storage, document the exact limitation and agree on a visible alternative; do not silently exclude the file.
+
 ## Setup
 
 Create or activate your Conda environment, then install the project dependency:

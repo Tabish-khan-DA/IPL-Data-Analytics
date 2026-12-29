@@ -89,13 +89,14 @@ Both applications consume the same curated data and shared metric definitions.
 - A notebook must be understandable to someone who downloads the repository without needing a separate verbal explanation.
 - Keep notebook outputs and execution state suitable for a clear, reproducible project review.
 
-## 11. GitHub completeness and public reproducibility
-- The GitHub repository is the complete, public-facing project record and the single source of truth.
-- Commit project materials needed to inspect, understand, reproduce, and run the work, subject to licensing, provider terms, privacy, and repository-size constraints.
-- Do not leave essential project work only on a local machine. When project work is completed and approved, include relevant deliverables in GitHub.
-- Include data source attribution, licensing/usage notes, and download or setup instructions where applicable.
-- If an artifact cannot be committed because of size, licensing, provider terms, or another technical restriction, explain the limitation and document a reproducible way to obtain or generate it.
-- Check applicable licensing, API terms, redistribution rights, privacy requirements, and repository size constraints before uploading third-party datasets or provider responses.
+## 11. GitHub completeness and no-ignored-files rule (HARD RULE)
+- GitHub repository `Tabish-khan-DA/IPL-Data-Analytics`, branch `main`, must contain the complete project record. GitHub is the single source of truth; local-only project work is not acceptable.
+- Nothing in this project may be silently excluded from Git. Do not use `.gitignore` patterns to hide or omit files, folders, notebooks, databases, DuckDB files, archives, datasets, outputs, manifests, or other project artifacts. The repository `.gitignore` must contain no exclusion rules.
+- All project files, including `data/raw/`, `data/curated/`, `raw_ipl.duckdb`, `curated_ipl.duckdb`, backups, notebooks, scripts, test files, and generated deliverables, must be added, committed, and pushed to GitHub when created or updated. Do not treat databases or data files as local-only by default.
+- After creating or modifying any project file, check `git status` and verify that the file is tracked and committed; then verify that the file is visible on GitHub `main`. Never assume a local file is on GitHub.
+- Do not leave essential or completed project work only on a local machine. If the user creates a file locally, help them commit and push it rather than treating it as outside the project.
+- Platform limits (for example, GitHub's per-file or repository size restrictions) and legal restrictions are the only reasons a file may not be stored directly in the repository. Never silently ignore or omit such a file: explain the exact restriction, preserve the artifact, and agree a visible, reproducible alternative with the user before proceeding.
+- Preserve required source attribution and licence notices. Do not upload material where redistribution is prohibited; identify the exact restriction and obtain an approved alternative rather than silently excluding it.
 
 ## 12. User authorization and evolving rules
 - Do not make changes the user has not explicitly requested or approved. Do not expand the scope, refactor unrelated areas, rename or delete files, or add extra features without permission.
@@ -104,8 +105,8 @@ Both applications consume the same curated data and shared metric definitions.
 
 ## 13. GitHub-to-laptop synchronization
 - GitHub `main` is the authoritative source of truth. The local laptop copy must be made to match the verified GitHub `main` state when the user asks to pull/synchronize.
-- When the user asks to pull the latest project from GitHub, provide one command that fetches `origin/main`, hard-resets the current local branch to it, and removes local untracked and ignored files so the working tree matches GitHub:
-  `git fetch origin && git reset --hard origin/main && git clean -ffdx`
-- This synchronization command is intentionally destructive: it discards local tracked changes and deletes untracked and ignored files. Make that consequence clear before asking the user to run it.
+- Use `git fetch origin && git reset --hard origin/main` only after confirming the user's local changes are committed or otherwise safely preserved.
+- Do not use `git clean`, especially `git clean -ffdx`: it deletes untracked and ignored files and can destroy project data. Since this project has a no-ignored-files rule, synchronization must never silently delete local project artifacts.
+- Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result.
 - Do not claim synchronization has happened on the laptop until the user has run the command and confirmed its result.
 - If the repository's default branch or remote name is verified to differ from `main` or `origin`, adapt the command to the verified values rather than guessing.

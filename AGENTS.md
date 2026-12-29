@@ -153,6 +153,10 @@ The user requires actual reusable analytical tables, not dashboard-only ad hoc S
 
 Builder: `pipelines/transformation/team_analytics.py`, function `build_team_analytics_tables(curated_database_path)`. It replaces only the two derived analytics tables transactionally and leaves core curated tables/raw data untouched. The builder and dashboard consumer have been committed to GitHub. They have NOT yet been executed against the user's actual curated DuckDB; SQL/runtime validation and creation of the physical tables remain outstanding.
 
+### Season label handling
+
+Cricsheet season values are labels, not guaranteed integers; values such as `2020/21` exist. Preserve season as VARCHAR in derived analytics tables. The Streamlit season selector and filters must pass exact season strings. For chronological ordering, sort by the leading four-digit start year rather than casting the complete label to INTEGER.
+
 ### Metric definitions and caveats
 
 - Team-match grain is one row for each participating team in each match; IPL matches normally have two team rows.

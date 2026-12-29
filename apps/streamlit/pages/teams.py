@@ -146,15 +146,17 @@ SEASON_SUMMARY_SQL = TEAM_CTE + """
     WHERE team = ? AND EXTRACT(YEAR FROM match_date)::INTEGER = ?
 ),
 team_innings AS (
-    SELECT i.match_key, i.total_runs, i.wickets
+    -- Aggregate to one row per match before joining, avoiding innings cross-products.
+    SELECT i.match_key, SUM(i.total_runs) AS total_runs
     FROM fact_innings i
     JOIN selected_matches sm ON sm.match_key = i.match_key
     JOIN bridge_match_team b ON b.match_key = i.match_key
     JOIN team_lookup t ON t.team_key = b.team_key AND t.team = sm.team
     WHERE i.batting_team_key = b.team_key
+    GROUP BY i.match_key
 ),
 opponent_innings AS (
-    SELECT i.match_key, i.total_runs, i.wickets
+    SELECT i.match_key, SUM(i.wickets) AS wickets
     FROM fact_innings i
     JOIN selected_matches sm ON sm.match_key = i.match_key
     WHERE i.batting_team_key NOT IN (
@@ -163,6 +165,7 @@ opponent_innings AS (
         JOIN team_lookup t ON t.team_key = b.team_key
         WHERE t.team = sm.team AND b.match_key = sm.match_key
     )
+    GROUP BY i.match_key
 )
 SELECT
     COUNT(DISTINCT sm.match_key) AS matches_played,

@@ -2,6 +2,7 @@
 import streamlit as st
 
 from apps.streamlit.services.database import query_curated_database
+from src.paths import CURATED_DATABASE_PATH
 
 
 def render() -> None:
@@ -33,7 +34,7 @@ def render() -> None:
         """)
     except Exception as exc:
         st.error(f"Unable to load the curated database: {exc}")
-        st.info("Confirm that data/curated/curated_ipl.duckdb exists.")
+        st.info(f"Configured curated database: {CURATED_DATABASE_PATH}")
         return
 
     row = summary.iloc[0]

@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS dim_match (
     win_margin_wickets INTEGER,
     event_name VARCHAR,
     event_match_number INTEGER,
+    event_stage VARCHAR,
     player_of_match_json JSON,
     source_sha256 VARCHAR
 );
@@ -161,6 +162,68 @@ def _date(value: Any):
     if isinstance(value, list):
         value = value[0] if value else None
     return value or None
+
+
+def migrate_event_stage(curated_database_path: str | Path) -> dict[str, int]:
+    """Add Cricsheet event stage to an existing curated database without rebuilding it.
+
+    The migration only adds/updates dim_match.event_stage. All other tables,
+    rows, and columns remain untouched. It is safe to run more than once.
+    """
+    curated_path = Path(curated_database_path).expanduser().resolve()
+    if not curated_path.is_file():
+        raise FileNotFoundError(f"Curated DuckDB not found: {curated_path}")
+
+    connection = duckdb.connect(str(curated_path))
+    try:
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        missing = {"dim_match", "source_match"} - tables
+        if missing:
+            raise RuntimeError(
+                f"Curated database is missing required tables: {sorted(missing)}"
+            )
+
+        connection.execute("BEGIN TRANSACTION")
+        # IF NOT EXISTS makes this safe for databases that already have the column.
+        connection.execute(
+            "ALTER TABLE dim_match ADD COLUMN IF NOT EXISTS event_stage VARCHAR"
+        )
+        # source_match.raw_json is the preserved Cricsheet document. Match on the
+        # stable match_id; do not infer stages from dates or match numbers.
+        connection.execute("""
+            UPDATE dim_match AS match
+            SET event_stage = json_extract_string(source.raw_json, '$.info.event.stage')
+            FROM source_match AS source
+            WHERE match.match_id = source.match_id
+              AND match.event_stage IS DISTINCT FROM
+                  json_extract_string(source.raw_json, '$.info.event.stage')
+        """)
+
+        result = connection.execute("""
+            SELECT
+                COUNT(*) AS total_matches,
+                COUNT(event_stage) AS matches_with_stage
+            FROM dim_match
+        """).fetchone()
+        connection.execute("COMMIT")
+        return {
+            "total_matches": int(result[0]),
+            "matches_with_stage": int(result[1]),
+            "matches_without_stage": int(result[0] - result[1]),
+        }
+    except Exception:
+        try:
+            connection.execute("ROLLBACK")
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
 
 
 def build_curated_database(
@@ -420,8 +483,8 @@ def build_curated_database(
                 _int(info.get("balls_per_over"), 6), toss_winner_key,
                 toss.get("decision"), winner_key, outcome.get("result"),
                 outcome.get("method"), margin.get("runs"), margin.get("wickets"),
-                event.get("name"), event.get("match_number"), _json_text(pom),
-                record["sha"],
+                event.get("name"), event.get("match_number"), event.get("stage"),
+                _json_text(pom), record["sha"],
             ))
             source_rows.append((
                 mid, record["source_file"], record["sha"], record["loaded_at"],
@@ -507,7 +570,7 @@ def build_curated_database(
                 delivery_rows.extend(deliveries)
 
         out.executemany(
-            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 22) + ")",
+            "INSERT INTO dim_match VALUES (" + ", ".join(["?"] * 23) + ")",
             dim_match_rows,
         )
         out.executemany(

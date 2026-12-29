@@ -1,0 +1,32 @@
+{
+  "source": "Cricsheet Register",
+  "downloaded_at_utc": "2026-12-23T21:01:15.263791+00:00",
+  "directory": "register",
+  "files": {
+    "people.csv": {
+      "source_url": "https://cricsheet.org/register/people.csv",
+      "sha256": "a2436a60116a77927499940667120a3df2f5cd99ec39416cc30e5f86532182fb",
+      "size_bytes": 1209075,
+      "row_count": 19066
+    },
+    "names.csv": {
+      "source_url": "https://cricsheet.org/register/names.csv",
+      "sha256": "46290b5534838e599ab4d0485f16d2b9f7f31d7ec11dda7f51beb5b7182fd452",
+      "size_bytes": 163069,
+      "row_count": 7578
+    },
+    "venues.csv": {
+      "source_url": "https://cricsheet.org/register/venues.csv",
+      "sha256": "2f549ce658cafa3d9cb0518253de239aa1fa8cbec40c4896988f9d2dddc29938",
+      "size_bytes": 49292,
+      "row_count": 598
+    },
+    "venue_names.csv": {
+      "source_url": "https://cricsheet.org/register/venue_names.csv",
+      "sha256": "8253ac7e743b7d0213de25243dc531dc3b1390a6badb7610be2b1e4d8f69b76e",
+      "size_bytes": 12619,
+      "row_count": 299
+    }
+  },
+  "preservation_policy": "All four original Cricsheet Register CSV files are retained unchanged. Every source column is preserved when the files are loaded into DuckDB."
+}

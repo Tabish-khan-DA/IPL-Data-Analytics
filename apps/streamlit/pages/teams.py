@@ -235,6 +235,44 @@ GROUP BY season
 ORDER BY season
 """
 
+SEASON_MATCH_SQL = TEAM_CTE + """
+, team_matches AS (
+    SELECT * FROM participations
+    WHERE team = ? AND EXTRACT(YEAR FROM match_date)::INTEGER = ?
+),
+team_scores AS (
+    SELECT i.match_key, SUM(i.total_runs) AS runs, SUM(i.wickets) AS wickets
+    FROM fact_innings i
+    JOIN team_matches tm ON tm.match_key = i.match_key
+    JOIN bridge_match_team b ON b.match_key = i.match_key
+    JOIN team_lookup t ON t.team_key = b.team_key AND t.team = tm.team
+    WHERE i.batting_team_key = b.team_key
+    GROUP BY i.match_key
+),
+opponent_scores AS (
+    SELECT i.match_key, SUM(i.total_runs) AS runs, SUM(i.wickets) AS wickets
+    FROM fact_innings i
+    JOIN team_matches tm ON tm.match_key = i.match_key
+    WHERE i.batting_team_key NOT IN (
+        SELECT b.team_key
+        FROM bridge_match_team b
+        JOIN team_lookup t ON t.team_key = b.team_key
+        WHERE t.team = tm.team AND b.match_key = tm.match_key
+    )
+    GROUP BY i.match_key
+)
+SELECT
+    tm.match_id,
+    COALESCE(ts.runs, 0) AS team_runs,
+    COALESCE(os.runs, 0) AS opponent_runs,
+    COALESCE(ts.wickets, 0) AS wickets_lost,
+    COALESCE(os.wickets, 0) AS wickets_taken
+FROM team_matches tm
+LEFT JOIN team_scores ts ON ts.match_key = tm.match_key
+LEFT JOIN opponent_scores os ON os.match_key = tm.match_key
+ORDER BY tm.match_date, tm.match_id
+"""
+
 MATCH_LOG_SQL = TEAM_CTE + """
 , team_matches AS (
     SELECT * FROM participations WHERE team = ? AND (? IS NULL OR EXTRACT(YEAR FROM match_date)::INTEGER = ?)
@@ -316,10 +354,14 @@ def render() -> None:
         history = query_curated_database(TEAM_SUMMARY_SQL, [selected_team]).iloc[0]
         trend = query_curated_database(SEASON_TREND_SQL, [selected_team])
         season_record = None
+        season_match_performance = None
         if season_value is not None:
             season_record = query_curated_database(
                 SEASON_SUMMARY_SQL, [selected_team, season_value]
             ).iloc[0]
+            season_match_performance = query_curated_database(
+                SEASON_MATCH_SQL, [selected_team, season_value]
+            )
         matches = query_curated_database(
             MATCH_LOG_SQL, [selected_team, season_value, season_value]
         )
@@ -414,6 +456,48 @@ def render() -> None:
             ("No result", int(season_record["no_results"] or 0)),
             ("Season champion", "Yes" if int(season_record["champion"] or 0) else "No"),
         ], columns=5)
+
+        if not season_match_performance.empty:
+            # Compare the selected team's innings with the opposition match by match.
+            left, right = st.columns(2)
+            with left:
+                st.subheader("Runs scored vs conceded by match")
+                fig = go.Figure()
+                fig.add_bar(
+                    x=season_match_performance["match_id"],
+                    y=season_match_performance["team_runs"],
+                    name="Team runs",
+                )
+                fig.add_bar(
+                    x=season_match_performance["match_id"],
+                    y=season_match_performance["opponent_runs"],
+                    name="Opponent runs",
+                )
+                fig.update_layout(
+                    barmode="group", height=320,
+                    margin=dict(l=15, r=15, t=15, b=15),
+                    xaxis_title="Match", yaxis_title="Runs",
+                )
+                st.plotly_chart(fig, use_container_width=True)
+            with right:
+                st.subheader("Wickets taken vs lost by match")
+                fig = go.Figure()
+                fig.add_bar(
+                    x=season_match_performance["match_id"],
+                    y=season_match_performance["wickets_taken"],
+                    name="Wickets taken",
+                )
+                fig.add_bar(
+                    x=season_match_performance["match_id"],
+                    y=season_match_performance["wickets_lost"],
+                    name="Wickets lost",
+                )
+                fig.update_layout(
+                    barmode="group", height=320,
+                    margin=dict(l=15, r=15, t=15, b=15),
+                    xaxis_title="Match", yaxis_title="Wickets",
+                )
+                st.plotly_chart(fig, use_container_width=True)
 
     st.subheader("Match log")
     if matches.empty:

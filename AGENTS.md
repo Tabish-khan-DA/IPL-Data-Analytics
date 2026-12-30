@@ -140,7 +140,10 @@ Historical team aliases currently applied in production curation by `pipelines/t
 - Delhi Daredevils → Delhi Capitals
 - Kings XI Punjab → Punjab Kings
 - Royal Challengers Bangalore → Royal Challengers Bengaluru
-- Rising Pune Supergiant → Rising Pune Supergiants
+- Pune Warriors → Pune Warriors India
+- Rising Pune Supergiants → Rising Pune Supergiant
+
+The existing curated database must use the same canonical names. Apply the targeted, repeatable `migrate_team_names()` function in `pipelines/transformation/curate.py` after updating the identity mapping. It updates only `dim_team.team_name`, preserves every `team_key` and dependent fact/bridge row, and fails on canonical-name collisions. Do not rebuild the curated database for a display-name correction.
 
 Do not assume that a local curated database has been rebuilt after a code change. Code changes and database migrations/builds are separate. Never run a full curated rebuild without explicit user authorization and a verified backup/rollback plan.
 

@@ -19,17 +19,10 @@ def render() -> None:
                 MAX(match_date) AS latest_match
             FROM dim_match
         """)
+        # dim_team is the governed source of canonical franchise identities.
+        # Do not maintain a second, page-specific alias mapping here.
         teams = query_curated_database("""
-            SELECT COUNT(DISTINCT
-                CASE
-                    WHEN team_name = 'Delhi Daredevils' THEN 'Delhi Capitals'
-                    WHEN team_name = 'Kings XI Punjab' THEN 'Punjab Kings'
-                    WHEN team_name = 'Royal Challengers Bangalore' THEN 'Royal Challengers Bengaluru'
-                    WHEN team_name = 'Rising Pune Supergiants' THEN 'Rising Pune Supergiant'
-                    WHEN team_name = 'Pune Warriors' THEN 'Pune Warriors India'
-                    ELSE team_name
-                END
-            ) AS franchises
+            SELECT COUNT(*) AS franchises
             FROM dim_team
         """)
     except Exception as exc:

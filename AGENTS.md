@@ -306,3 +306,74 @@ Do not remove columns, tables, JSON payloads, historical artifacts or derived ta
 - Local sample validation for match `1216517`: Mumbai Indians final super-over round score 11, Punjab Kings 15; two rounds; Mumbai Indians lost and Punjab Kings won.
 - A prior source inspection found 17 matches with super-over innings, whereas the migration found 16 matches with an explicit eliminator. Reconcile the one-match difference before claiming complete super-over validation. Do not infer a winner where the source eliminator is absent.
 - The user has not yet supplied the full `information_schema.columns` output, table row-count/size profiling, relationship audit, or database file-size analysis. The database optimisation audit is therefore **not complete**.
+
+## 17. Match dimension missingness review and match-result fact
+
+### Investigation recorded in the user's local curated database
+
+The user completed a missing-value investigation of `dim_match` (1,243 rows) in the local curated database. All initially detected null-bearing columns were investigated:
+
+- `eliminator_team_key`: 1,227 null (98.71%); 16 populated, all tied regulation matches decided by Super Over.
+- `outcome_method`: 1,220 null (98.15%); 23 populated as D/L.
+- `outcome_result`: 1,218 null (97.99%); 16 tie and 9 no result populated.
+- `win_margin_runs`: 685 null (55.11%).
+- `win_margin_wickets`: 583 null (46.90%).
+- `event_match_number`: 74 null (5.95%).
+- `city`: 51 null (4.10%).
+- `winner_team_key`: 25 null (2.01%).
+
+These nulls were investigated and judged structurally or semantically expected; do not fill them indiscriminately.
+
+### Specific findings and decisions
+
+- The 51 missing cities belong to Sharjah Cricket Stadium (`venue_key=5`) and Dubai International Cricket Stadium (`venue_key=67`). The user populated the local `dim_match.city` values as Sharjah and Dubai respectively. Do not introduce automatic venue-to-city inference for future unknown venues; investigate those cases manually.
+- The 74 missing `event_match_number` values belong to knockout/playoff stages (Final, Qualifier 1, Qualifier 2, Eliminator, Semi Final, Elimination Final and 3rd Place Play-Off). All 1,169 Round-stage matches have a number. This is expected; do not fill.
+- The 16 populated `eliminator_team_key` values are all tied matches decided by Super Over. Preserve null for matches without a Super Over.
+- The 23 D/L matches have `outcome_method='D/L'`, a populated winner, null `outcome_result`, and exactly one populated margin field (13 run margins, 10 wicket margins). D/L is an independent attribute, not a mutually exclusive match decision category.
+- `outcome_result` has 16 ties and 9 no-results. These align with Super Over and No Result classifications respectively.
+- Run and wicket margins are mutually exclusive. There are 25 matches with both margins null: 16 Super Over ties and 9 no-results. No match has both margins populated.
+- The missingness review is complete; this does not mean the entire table quality audit is complete. Duplicate keys, references, date consistency, domains and logical relationships still require validation.
+
+### New derived table: `fact_match_result`
+
+The user created and locally populated a new analytical fact table with one row per match (1,243 rows). Its intended columns are:
+
+- `match_key` (primary key)
+- `match_id`
+- `match_date`
+- `team_1_key`
+- `team_2_key`
+- `winner_team_key`
+- `decision_method`
+- `is_dls` BOOLEAN
+
+The two participating teams are derived from `bridge_match_team` using `team_order=1` and `team_order=2`. Always join or align data using `match_key`, never positional/index alignment.
+
+The fact table's `winner_team_key` is derived as `COALESCE(dim_match.eliminator_team_key, dim_match.winner_team_key)`. Keep both original source-derived winner fields in `dim_match`; the fact table centralizes the final analytical winner without removing lineage.
+
+`decision_method` rules:
+- `No Result` when `outcome_result='no result'`.
+- `Super Over` when `eliminator_team_key` is populated.
+- `Tie` when `outcome_result='tie'` and no eliminator is populated.
+- `Regular` otherwise.
+
+`is_dls` is independent of `decision_method` and is true when `dim_match.outcome_method='D/L'`. It was added and populated separately after the initial fact-table population. If the fact table is rebuilt or repopulated, run the D/L population step afterwards.
+
+### Local validation reported
+
+- `fact_match_result`: 1,243 rows.
+- `bridge_match_team`: 2,486 rows; exactly two participating teams per match, with 1,243 team_order 1 and 1,243 team_order 2 rows.
+- All 1,234 non-null winners belong to one of the match's two participating teams.
+- Decision counts: Regular 1,218 (97.99%); Super Over 16 (1.29%); No Result 9 (0.72%); Tie 0.
+- `is_dls`: 23 TRUE, 1,220 FALSE, 0 NULL; D/L margins are 13 runs and 10 wickets.
+
+These are user-reported local execution results. The pushed commit contains the notebook and transformation source files, but does not by itself prove that the latest binary curated database on GitHub contains these local data changes. Verify the database artifact separately before making that claim.
+
+### Source files committed
+
+Commit `55f5933` added:
+- `pipelines/transformation/match_cleaning.py`
+- `pipelines/transformation/match_result.py`
+
+It also updated `notebooks/testing_changes.ipynb`. Inspect these files before extending or changing their logic. The new fact table builder's initial insert does not populate `is_dls`; the separate `add_is_dls_column()` and `populate_is_dls()` functions handle that step.
+

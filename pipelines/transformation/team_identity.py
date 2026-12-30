@@ -11,7 +11,8 @@ TEAM_NAME_ALIASES = {
     "Delhi Daredevils": "Delhi Capitals",
     "Kings XI Punjab": "Punjab Kings",
     "Royal Challengers Bangalore": "Royal Challengers Bengaluru",
-    "Rising Pune Supergiant": "Rising Pune Supergiants",
+    "Pune Warriors": "Pune Warriors India",
+    "Rising Pune Supergiants": "Rising Pune Supergiant",
 }
 
 

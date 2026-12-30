@@ -762,3 +762,63 @@ def build_curated_database(
     finally:
         raw.close()
         out.close()
+
+def migrate_team_names(curated_database_path: str | Path) -> dict[str, int]:
+    """Apply canonical franchise names to an existing curated dimension safely.
+
+    The migration changes only dim_team.team_name. Surrogate team_key values,
+    match/season facts, bridges, and preserved raw source JSON remain untouched.
+    It is transactional and safe to rerun after the names have been corrected.
+    """
+    curated_path = Path(curated_database_path).expanduser().resolve()
+    if not curated_path.is_file():
+        raise FileNotFoundError(f"Curated DuckDB not found: {curated_path}")
+
+    connection = duckdb.connect(str(curated_path))
+    try:
+        available = {
+            row[0] for row in connection.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'main'"
+            ).fetchall()
+        }
+        if "dim_team" not in available:
+            raise RuntimeError("Curated database is missing required table: dim_team")
+
+        connection.execute("BEGIN TRANSACTION")
+        rows = connection.execute(
+            "SELECT team_key, team_name FROM dim_team ORDER BY team_key"
+        ).fetchall()
+        updates = [
+            (canonical_team_name(str(team_name)), int(team_key))
+            for team_key, team_name in rows
+            if canonical_team_name(str(team_name)) != str(team_name)
+        ]
+
+        # Detect a canonical-name collision before touching the unique dimension.
+        current_names = {str(name): int(key) for key, name in rows}
+        for new_name, team_key in updates:
+            existing_key = current_names.get(new_name)
+            if existing_key is not None and existing_key != team_key:
+                raise RuntimeError(
+                    f"Canonical team name {new_name!r} already belongs to "
+                    f"team_key {existing_key}; migration rolled back."
+                )
+
+        connection.executemany(
+            "UPDATE dim_team SET team_name = ? WHERE team_key = ?",
+            updates,
+        )
+        connection.execute("COMMIT")
+        return {
+            "teams_checked": len(rows),
+            "teams_updated": len(updates),
+        }
+    except Exception:
+        try:
+            connection.execute("ROLLBACK")
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
